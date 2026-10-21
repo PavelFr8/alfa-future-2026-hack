@@ -1,0 +1,11 @@
+*
+!Dockerfile
+!requirements.txt
+!entrypoint.sh
+!backend/
+!backend/**
+!nginx/
+!nginx/**
+**/__pycache__
+**/*.pyc
+**/*.sqlite3

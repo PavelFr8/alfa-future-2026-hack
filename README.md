@@ -93,8 +93,7 @@ Runtime-зависимости, включая транзитивные, зак�
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pip install ruff==0.17.1
+python -m pip install -r requirements-dev.txt
 cp .env.example .env
 set -a
 . ./.env
@@ -121,6 +120,21 @@ ruff format --check backend
 docker compose config --quiet
 ```
 
-В CI выполняется сборка и запуск Compose, проверка `/health/` и входа в админку.
+## Тесты
+
+```bash
+python -m pip install -r requirements-dev.txt
+pytest
+```
+
+Тесты запускаются из корня репозитория и не требуют `.env` и PostgreSQL:
+`pytest-django` берёт настройки `config.settings_test` (SQLite и тестовый секрет).
+Тесты приложений кладите в `backend/apps/<app>/tests/`, общие — в `backend/tests/`.
+
+`.gitattributes` держит LF во всех текстовых файлах, в том числе на Windows
+с `core.autocrlf=true`: с CRLF `entrypoint.sh` не запускается в контейнере.
+
+В CI два job: `tests` запускает pytest, `smoke` — ruff, сборку и запуск Compose, проверку
+`/health/` и входа в админку.
 Запуск Compose проверен: образы собираются, миграции PostgreSQL завершаются успешно,
 backend проходит healthcheck; через Nginx доступны `/health/`, вход в админку и её статика.

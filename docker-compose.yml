@@ -46,6 +46,19 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # Фон парсера новостей: импорт компаний из data/raw, прогрев кэша, загрузка текстов статей.
+  worker:
+    <<: *backend
+    command: ["python", "manage.py", "news_worker"]
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   nginx:
     build:
       context: .

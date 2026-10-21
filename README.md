@@ -1,8 +1,9 @@
 # Новостная аналитика
 
 Каркас системы анализа новостей для кейса Альфа-Банка. Сейчас запускаются Django
-через ASGI, PostgreSQL и Nginx. Есть `/health/` и стандартная админка Django.
-Моделей предметной области, парсеров, API аналитики, frontend и логики агента пока нет.
+через ASGI, PostgreSQL и Nginx. Есть `/health/`, стандартная админка Django,
+профили компаний и парсер новостей с API (см. «Парсер новостей»).
+Frontend и логики агента пока нет.
 
 ## Запуск в Docker
 
@@ -41,12 +42,99 @@ docker compose up -d --wait
 Nginx получает статику из отдельного build stage того же backend.
 `/health/` проверяет доступность ASGI-приложения, без запроса к БД и LLM.
 
+## Парсер новостей
+
+Парсер собирает новости по темам, важным для конкретной компании, и хранит их в PostgreSQL.
+
+### Данные кейса
+
+CSV в git не хранятся. Положите в `data/raw/` файлы `df_Uid_data_hack.csv` и
+`df_Uid_payment_hack.csv` из папки «Данные для участников»:
+
+```bash
+uvx gdown --folder https://drive.google.com/drive/folders/1Ep8wWoEHTg5Q8kwrLx2j_xFyxGUEVxFq -O /tmp/case-data
+cp /tmp/case-data/*/df_Uid_*.csv data/raw/
+```
+
+При старте worker сам загрузит их в базу (`manage.py import_companies --if-empty`).
+Без файлов всё работает, но компаний в базе нет. В выгрузке один id (`U_428697`)
+записан у 12 разных компаний — такие id импорт пропускает и пишет об этом в лог.
+
+### Как это работает
+
+- Компания раскладывается на темы: своя отрасль по ОКВЭД, макро (ставка, курс, инфляция
+  и т. д.), страны внешней торговли, регион, отрасли крупнейших контрагентов по платежам.
+  У каждой темы есть `matched_by` — признаки из CSV, по которым она выбрана.
+- Тема — ключ кэша. Свежая тема (моложе `NEWS_TOPIC_TTL_MINUTES`) отдаётся из базы,
+  устаревшая догружается прямо во время запроса. Крона нет.
+- Основной источник — поиск Google News по словам и датам за последние 30 дней.
+  Из России без VPN он заблокирован, поэтому при недоступности парсер переключается
+  на RSS-ленты Интерфакса, ТАСС, РБК, Коммерсанта, Ведомостей, РИА, Ленты, ЦБ и Банки.ру.
+  Ленты дают только последние часы и дни.
+- Заметки разных изданий об одном событии склеиваются в одно событие (`cluster_id`).
+  Статьи не удаляются, чтобы ссылки в ответах агента не ломались.
+- Поиск ждёт загрузку тем не дольше `NEWS_SEARCH_BUDGET_SECONDS`. Что не успело,
+  перечислено в `pending_topics` и догрузится в фоне.
+- Worker (`manage.py news_worker`) импортирует компании, прогревает кэш (около 20 тем,
+  план считается по датасету) и скачивает оригинальные ссылки и тексты статей из выдачи.
+- Каждый поиск пишется в журнал вызовов (`ToolCall` в админке): кто, что искал
+  и какие статьи получил.
+
+### Как потыкать
+
+```bash
+cp .env.example .env
+docker compose up --build -d --wait
+docker compose exec backend python manage.py createsuperuser
+```
+
+Swagger: http://localhost:8080/api/docs/ → Authorize → `basicAuth` с логином и паролем
+суперпользователя. Все ручки, кроме документации, требуют входа.
+
+| Ручка | Что делает |
+|---|---|
+| `GET /api/v1/companies/?large_only=true&q=…` | компании, крупные сверху |
+| `GET /api/v1/companies/{id}/` | профиль, продукты банка, крупнейшие контрагенты |
+| `GET /api/v1/news/companies/{id}/topics/` | темы компании и почему они выбраны |
+| `POST /api/v1/news/search/` | новости по `company_id`, `topics` или `keywords`, с датами |
+| `GET /api/v1/news/articles/{id}/` | статья: оригинальная ссылка и текст |
+| `GET /api/v1/news/topics/` | что лежит в кэше и насколько оно свежее |
+| `POST /api/v1/news/warmup/` | прогреть кэш (только для администратора) |
+
+```bash
+curl -u admin:пароль -H "Content-Type: application/json" -H "X-Caller: agent" \
+  -d '{"company_id": "U_1465", "limit": 10}' http://localhost:8080/api/v1/news/search/
+```
+
+Первый запрос по компании загружает её темы, повторный в течение часа отвечает из кэша
+(`topics[].from_cache: true`). Агент живёт в том же проекте и может звать парсер без HTTP:
+
+```python
+from apps.news.application.search import SearchQuery
+from apps.news.container import get_parser
+
+result = get_parser().search.search(SearchQuery(company_id="U_1465", caller="agent"))
+```
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `NEWS_WARMUP_ENABLED` | `false` (в `.env.example` — `true`) | прогрев кэша при старте worker |
+| `NEWS_TOPIC_TTL_MINUTES` | `60` | сколько минут тема считается свежей |
+| `NEWS_WINDOW_DAYS` | `30` | за какой период ищем новости |
+| `NEWS_SEARCH_BUDGET_SECONDS` | `8` | сколько поиск ждёт загрузку тем |
+| `NEWS_SOURCE_WINDOW_DAYS` | `10` | на окна какой длины режем период для Google News |
+| `NEWS_HTTP_TIMEOUT_SECONDS` | `15` | таймаут запросов к источникам |
+| `NEWS_ENRICH_TOP_N` | `10` | для скольких первых статей выдачи качать текст |
+| `DATA_DIR` | `data` в корне репозитория | где лежит `raw/` с CSV кейса |
+
 ## Структура
 
 ```text
 backend/
   config/          настройки, URL и ASGI
-  apps/            место для будущих Django-приложений
+  apps/
+    companies/     компании из CSV кейса: профили, контрагенты, API
+    news/          парсер новостей: темы, источники, кэш, поиск, worker, API
   agent/           будущий AI-компонент: prompts, schemas, tools, evals
   manage.py
 data/
@@ -64,10 +152,18 @@ worker можно запускать из backend-образа. Redis, вект�
 ## Окружение и зависимости
 
 Python 3.12, Django 6.1.2, DRF 3.18.3, Uvicorn 0.54.0, Psycopg 3.3.6.
+Парсер новостей: httpx, feedparser, googlenewsdecoder, trafilatura; Swagger — drf-spectacular.
 Образы: Python 3.12 slim, PostgreSQL 17, Nginx stable. Docker-теги позволяют получать
 исправления внутри выбранных веток; для идентичной production-сборки закрепите digest.
 Runtime-зависимости, включая транзитивные, закреплены в `requirements.txt`.
-При обновлении синхронизируйте его с `pyproject.toml`.
+При обновлении синхронизируйте его с `pyproject.toml`, например так:
+
+```bash
+uv pip compile pyproject.toml --python-version 3.12 --python-platform x86_64-unknown-linux-gnu \
+  -c requirements.txt --no-header --no-annotate
+```
+
+Сторонние компоненты, источники данных и их лицензии перечислены в `THIRD_PARTY_NOTICES.md`.
 
 | Переменная | Назначение |
 |---|---|

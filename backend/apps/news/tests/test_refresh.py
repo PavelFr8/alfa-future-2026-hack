@@ -156,3 +156,13 @@ def test_after_an_error_the_whole_period_is_reloaded(news, source, clock):
 
     assert source.calls[-1][1] == date(2026, 9, 21)
     assert Topic.objects.get(pk="industry:construction").last_error == ""
+
+
+def test_summary_from_source_becomes_article_lead(news, source):
+    source.articles["ключевая ставка ЦБ"] = [
+        raw_article("ЦБ сохранил ставку", summary="Совет директоров сохранил ставку 14%.")
+    ]
+
+    news.refresher.refresh(KEY_RATE)
+
+    assert Article.objects.get().lead == "Совет директоров сохранил ставку 14%."

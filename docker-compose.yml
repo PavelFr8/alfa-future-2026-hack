@@ -57,6 +57,13 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    # Worker трогает файл-пульс на каждом круге; если он старше двух минут — процесс завис.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, tempfile, time; beat = os.path.join(tempfile.gettempdir(), 'news-worker-heartbeat'); sys.exit(time.time() - os.path.getmtime(beat) > 120)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 180s
     restart: unless-stopped
 
   nginx:

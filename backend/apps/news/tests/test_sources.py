@@ -185,3 +185,21 @@ def test_unavailable_feeds_are_not_retried_on_every_search():
     with pytest.raises(SourceError):
         source.search("ключевая ставка", *MONTH)
     assert len(requests) == 2
+
+
+def test_feed_description_becomes_article_summary():
+    [article] = feeds_source(serve_feed).search("Китай экспорт", *MONTH)
+
+    assert article.summary == "Поставки зерна выросли за девять месяцев."
+
+
+def test_fallback_reports_when_it_works_on_backup():
+    clock = {"now": 0.0}
+    source = FallbackSource(UnreachableSource(), FakeNewsSource(), monotonic=lambda: clock["now"])
+    assert source.using_backup is False
+
+    source.search("ставка", *MONTH)
+    assert source.using_backup is True
+
+    clock["now"] = 601
+    assert source.using_backup is False

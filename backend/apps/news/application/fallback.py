@@ -26,6 +26,10 @@ class FallbackSource:
         self._monotonic = monotonic
         self._primary_down_until = 0.0
 
+    @property
+    def using_backup(self) -> bool:
+        return self._monotonic() < self._primary_down_until
+
     def search(self, query: str, date_from: date, date_to: date) -> list[RawArticle]:
         if self._monotonic() >= self._primary_down_until:
             try:

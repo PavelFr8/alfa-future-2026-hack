@@ -45,11 +45,16 @@ class SystemClock:
 class NewsParser:
     settings: ParserSettings
     clock: Clock
+    source: NewsSource
     refresher: TopicRefresher
     search: NewsSearch
     enricher: ArticleEnricher
     warmup: Warmup
     background: Executor  # для задач, которые не должны держать HTTP-запрос
+
+    @property
+    def using_backup_source(self) -> bool:
+        return isinstance(self.source, FallbackSource) and self.source.using_backup
 
 
 def build_parser(
@@ -76,6 +81,7 @@ def build_parser(
     return NewsParser(
         settings=settings,
         clock=clock,
+        source=source,
         refresher=refresher,
         search=search,
         enricher=ArticleEnricher(fetcher, clock, pool(ENRICH_THREADS)),
@@ -103,6 +109,8 @@ def _default_parser() -> NewsParser:
     client = httpx.Client(
         timeout=httpx.Timeout(settings.http_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS),
         headers={"User-Agent": USER_AGENT},
+        # Один повтор при обрыве соединения: сайты изданий иногда сбрасывают первое.
+        transport=httpx.HTTPTransport(retries=1),
     )
     # Google News в России заблокирован: без VPN работают только ленты изданий.
     source = FallbackSource(

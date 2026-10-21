@@ -1,5 +1,4 @@
 import re
-from datetime import timedelta
 
 from django.db.models import Count
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -7,14 +6,17 @@ from rest_framework import generics, status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from ..application.maintenance import collect_status
 from ..application.search import CompanyNotFound, SearchQuery, UnknownTopic
 from ..application.warmup import build_warmup_plan
 from ..container import get_parser
 from ..models import Article, Topic
 from .serializers import (
     ArticleSerializer,
+    ParserStatusSerializer,
     SearchRequestSerializer,
     SearchResponseSerializer,
     TopicSerializer,
@@ -34,6 +36,9 @@ def caller_of(request) -> str:
 
 
 class NewsSearchView(APIView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "news_search"
+
     @extend_schema(
         request=SearchRequestSerializer,
         responses={200: SearchResponseSerializer},
@@ -49,10 +54,12 @@ class NewsSearchView(APIView):
     )
     def post(self, request):
         parser = get_parser()
-        oldest_date = parser.clock.now().date() - timedelta(days=parser.settings.window_days)
         form = SearchRequestSerializer(
             data=request.data,
-            context={"oldest_date": oldest_date, "window_days": parser.settings.window_days},
+            context={
+                "oldest_date": parser.search.oldest_allowed_date(),
+                "window_days": parser.settings.window_days,
+            },
         )
         form.is_valid(raise_exception=True)
         params = form.validated_data
@@ -127,3 +134,15 @@ class WarmupView(APIView):
             WarmupStartedSerializer({"topics": [spec.id for spec in plan]}).data,
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class ParserStatusView(APIView):
+    """Состояние парсера для эксплуатации: источник, свежесть кэша, очередь текстов."""
+
+    permission_classes = [IsAdminUser]
+
+    @extend_schema(responses={200: ParserStatusSerializer})
+    def get(self, request):
+        parser = get_parser()
+        summary = collect_status(parser.clock.now(), parser.settings, parser.using_backup_source)
+        return Response(ParserStatusSerializer(summary).data)

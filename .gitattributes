@@ -1,0 +1,13 @@
+# В репозитории и в рабочей копии всегда LF, даже при core.autocrlf=true на Windows.
+# Иначе entrypoint.sh с CRLF не запускается в Linux-контейнере.
+* text=auto eol=lf
+
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.zip binary
+*.7z binary

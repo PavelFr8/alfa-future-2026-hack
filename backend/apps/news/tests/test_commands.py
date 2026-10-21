@@ -1,4 +1,5 @@
 import shutil
+from datetime import timedelta
 from io import StringIO
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from apps.news import container
 from apps.news.application.ports import FetchedArticle
 from apps.news.config import ParserSettings
 from apps.news.domain.articles import EnrichStatus
-from apps.news.models import Article, Topic
+from apps.news.models import Article, ToolCall, Topic
 
 from .fakes import NOW, InlineExecutor, raw_article
 
@@ -79,3 +80,21 @@ def test_warmup_command_reports_every_topic(news, source, sample_companies):
 
     assert "macro:key_rate: refreshed, новых статей 1" in output
     assert "trade:azerbaydzhan" in output
+
+
+def test_worker_leaves_heartbeat_and_cleans_old_data(news, data_dir, tmp_path, monkeypatch):
+    heartbeat = tmp_path / "heartbeat"
+    monkeypatch.setattr("apps.news.management.commands.news_worker.HEARTBEAT_FILE", heartbeat)
+    ToolCall.objects.create(caller="agent", tool="search_news")
+    ToolCall.objects.update(created_at=NOW - timedelta(days=60))
+
+    run("news_worker", once=True)
+
+    assert heartbeat.exists()
+    assert ToolCall.objects.count() == 0
+
+
+def test_cleanup_command_reports_what_was_removed(news):
+    output = run("news_cleanup")
+
+    assert "Удалено статей: 0" in output

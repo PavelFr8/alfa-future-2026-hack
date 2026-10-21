@@ -75,10 +75,12 @@ cp /tmp/case-data/*/df_Uid_*.csv data/raw/
   Статьи не удаляются, чтобы ссылки в ответах агента не ломались.
 - Поиск ждёт загрузку тем не дольше `NEWS_SEARCH_BUDGET_SECONDS`. Что не успело,
   перечислено в `pending_topics` и догрузится в фоне.
-- Worker (`manage.py news_worker`) импортирует компании, прогревает кэш (около 20 тем,
-  план считается по датасету) и скачивает оригинальные ссылки и тексты статей из выдачи.
+- Worker (`manage.py news_worker`) импортирует компании, в фоне прогревает кэш (около 20 тем,
+  план считается по датасету), скачивает оригинальные ссылки и тексты статей из выдачи
+  и раз в сутки чистит старые данные (`manage.py news_cleanup`).
 - Каждый поиск пишется в журнал вызовов (`ToolCall` в админке): кто, что искал
   и какие статьи получил.
+- Устройство, эксплуатация и разбор типичных проблем — в `backend/apps/news/README.md`.
 
 ### Как потыкать
 
@@ -100,6 +102,7 @@ Swagger: http://localhost:8080/api/docs/ → Authorize → `basicAuth` с лог
 | `GET /api/v1/news/articles/{id}/` | статья: оригинальная ссылка и текст |
 | `GET /api/v1/news/topics/` | что лежит в кэше и насколько оно свежее |
 | `POST /api/v1/news/warmup/` | прогреть кэш (только для администратора) |
+| `GET /api/v1/news/status/` | состояние: какой источник работает, свежесть кэша, очередь текстов (только для администратора) |
 
 ```bash
 curl -u admin:пароль -H "Content-Type: application/json" -H "X-Caller: agent" \
@@ -125,6 +128,9 @@ result = get_parser().search.search(SearchQuery(company_id="U_1465", caller="age
 | `NEWS_SOURCE_WINDOW_DAYS` | `10` | на окна какой длины режем период для Google News |
 | `NEWS_HTTP_TIMEOUT_SECONDS` | `15` | таймаут запросов к источникам |
 | `NEWS_ENRICH_TOP_N` | `10` | для скольких первых статей выдачи качать текст |
+| `NEWS_SEARCH_RATE` | `60/min` | сколько поисков в минуту можно одному пользователю |
+| `NEWS_TIMEZONE` | `Europe/Moscow` | по какому времени считаются дни в фильтре дат |
+| `NEWS_RETENTION_DAYS` | `90` | сколько дней хранить статьи |
 | `DATA_DIR` | `data` в корне репозитория | где лежит `raw/` с CSV кейса |
 
 ## Структура
@@ -221,6 +227,7 @@ docker compose config --quiet
 ```bash
 python -m pip install -r requirements-dev.txt
 pytest
+pytest --cov=apps --cov-report=term-missing --cov-fail-under=80   # так их запускает CI
 ```
 
 Тесты запускаются из корня репозитория и не требуют `.env` и PostgreSQL:

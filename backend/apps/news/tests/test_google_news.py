@@ -1,3 +1,6 @@
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -13,6 +16,7 @@ from apps.news.infrastructure.google_news import (
 )
 
 SAMPLE_FEED = (Path(__file__).parent / "fixtures" / "google_news_sample.xml").read_bytes()
+MONTH = (date(2026, 9, 21), date(2026, 10, 20))
 
 
 def test_parse_feed_reads_title_source_and_date():
@@ -106,3 +110,25 @@ def test_parse_feed_skips_links_that_are_not_web_pages():
     titles = [article.title for article in parse_feed(feed)]
 
     assert "ЦБ сохранил ключевую ставку 14%" not in titles
+
+
+def test_parallel_requests_to_google_are_limited_across_searches():
+    lock = threading.Lock()
+    load = {"current": 0, "max": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        with lock:
+            load["current"] += 1
+            load["max"] = max(load["max"], load["current"])
+        time.sleep(0.05)
+        with lock:
+            load["current"] -= 1
+        return httpx.Response(200, content=SAMPLE_FEED)
+
+    source = GoogleNewsSource(
+        httpx.Client(transport=httpx.MockTransport(handler)), max_parallel_requests=2
+    )
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(lambda query: source.search(query, *MONTH), ["ставка", "курс", "инфляция"]))
+
+    assert load["max"] == 2

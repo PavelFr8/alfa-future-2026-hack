@@ -4,6 +4,7 @@ from .api.views import (
     ArticleDetailView,
     CompanyTopicsView,
     NewsSearchView,
+    ParserStatusView,
     TopicListView,
     WarmupView,
 )
@@ -18,4 +19,5 @@ urlpatterns = [
         name="news-company-topics",
     ),
     path("warmup/", WarmupView.as_view(), name="news-warmup"),
+    path("status/", ParserStatusView.as_view(), name="news-status"),
 ]

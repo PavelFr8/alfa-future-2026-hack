@@ -23,6 +23,7 @@ class RawArticle:
     source_name: str
     source_domain: str
     published_at: datetime
+    summary: str = ""  # анонс из ленты, если источник его даёт
 
 
 def article_id(link: str) -> str:

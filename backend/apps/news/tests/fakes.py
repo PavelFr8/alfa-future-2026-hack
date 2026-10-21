@@ -26,13 +26,16 @@ def raw_article(
     source: str = "Интерфакс",
     domain: str = "interfax.ru",
     link: str | None = None,
+    published_at: datetime | None = None,
+    summary: str = "",
 ) -> RawArticle:
     return RawArticle(
         source_link=link or f"https://news.example/{quote(title)}",
         title=title,
         source_name=source,
         source_domain=domain,
-        published_at=NOW - timedelta(days=days_ago),
+        published_at=published_at or NOW - timedelta(days=days_ago),
+        summary=summary,
     )
 
 

@@ -1,5 +1,6 @@
 import pytest
 from rest_framework.test import APIClient
+from rest_framework.throttling import ScopedRateThrottle
 
 from apps.news.models import Article, ToolCall
 
@@ -132,3 +133,22 @@ def test_only_admin_can_start_warmup(api_client, admin_api_client, news, source)
     assert response.status_code == 202
     assert "macro:key_rate" in response.json()["topics"]
     assert source.calls
+
+
+def test_search_is_rate_limited_per_user(api_client, news, monkeypatch):
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "news_search", "2/min")
+    request = {"topics": ["macro:key_rate"]}
+
+    statuses = [api_client.post(SEARCH_URL, request, format="json").status_code for _ in range(3)]
+
+    assert statuses == [200, 200, 429]
+
+
+def test_status_is_available_only_to_admin(api_client, admin_api_client, news):
+    assert api_client.get("/api/v1/news/status/").status_code == 403
+
+    response = admin_api_client.get("/api/v1/news/status/")
+
+    assert response.status_code == 200
+    assert response.json()["using_backup_source"] is False
+    assert response.json()["topics_total"] == 0

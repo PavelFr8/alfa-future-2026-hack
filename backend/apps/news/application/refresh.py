@@ -9,7 +9,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from ..config import ParserSettings
-from ..domain.articles import RawArticle, article_id, story_id
+from ..domain.articles import RawArticle, article_id, make_lead, story_id
 from ..domain.dedup import STORY_WINDOW, ClusterIndex, title_tokens
 from ..domain.topics import Freshness, TopicSpec, freshness
 from ..models import Article, ArticleTopic, Topic
@@ -134,6 +134,7 @@ class TopicRefresher:
                     published_at=raw.published_at,
                     fetched_at=now,
                     cluster_id=cluster_id,
+                    lead=make_lead(raw.summary),
                 )
             )
 

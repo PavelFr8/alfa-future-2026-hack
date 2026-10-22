@@ -22,3 +22,8 @@ RUN DJANGO_SECRET_KEY=build-only-not-a-runtime-secret DATABASE_ENGINE=sqlite \
 FROM nginx:stable-alpine AS nginx
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=static-builder /tmp/static/ /data/static/
+# Фронт без сборки: в образ попадают только файлы, которые отдаются браузеру.
+COPY frontend/index.html frontend/favicon.svg /usr/share/nginx/html/
+COPY frontend/src /usr/share/nginx/html/src
+COPY frontend/styles /usr/share/nginx/html/styles
+COPY frontend/fonts /usr/share/nginx/html/fonts

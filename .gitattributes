@@ -11,3 +11,5 @@
 *.webp binary
 *.zip binary
 *.7z binary
+*.woff binary
+*.woff2 binary

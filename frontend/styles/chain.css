@@ -1,0 +1,395 @@
+/* Цепочка шагов агента */
+
+.chain {
+  --chain-pad: 18px;
+  max-width: 780px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.chain__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px var(--chain-pad);
+}
+
+.chain__status {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  transition: background-color 300ms, color 300ms;
+}
+
+.chain[data-status='done'] .chain__status {
+  background: var(--chance-bg);
+  color: var(--chance);
+}
+
+.chain[data-status='error'] .chain__status {
+  background: var(--risk-bg);
+  color: var(--risk);
+}
+
+.chain[data-status='cancelled'] .chain__status {
+  background: var(--neutral-bg);
+  color: var(--text-tertiary);
+}
+
+.chain__status .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+
+.chain__pulse {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.6s var(--ease-out) infinite;
+}
+
+.chain__heading {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.chain__title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.chain__meta {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chain__clock {
+  color: var(--text-tertiary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chain__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chain__toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.chain__toggle .icon {
+  width: 16px;
+  height: 16px;
+  transition: transform 260ms var(--ease-out);
+}
+
+.chain:not(.is-collapsed) .chain__toggle .icon {
+  transform: rotate(180deg);
+}
+
+/* Высота анимируется через строки сетки: без измерения высоты в JS и без рывков. */
+.chain__body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 380ms var(--ease-out);
+}
+
+.chain.is-collapsed .chain__body {
+  grid-template-rows: 0fr;
+}
+
+.chain__body-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chain__steps {
+  padding: 6px var(--chain-pad) 14px;
+  border-top: 1px solid var(--border);
+}
+
+.chain__notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px var(--chain-pad);
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-size: 13px;
+}
+
+.chain__error {
+  padding: 0 var(--chain-pad) 16px;
+  color: var(--risk);
+  font-size: 14px;
+}
+
+/* Шаг */
+
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  animation: rise 260ms var(--ease-out) both;
+}
+
+/* Тонкая линия между шагами — как нитка, на которую нанизана работа агента. */
+.step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 36px;
+  bottom: -10px;
+  left: 11.5px;
+  width: 1px;
+  background: var(--border);
+}
+
+.step--done:not(:last-child)::before {
+  background: color-mix(in srgb, var(--chance) 35%, var(--border));
+}
+
+.step__icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: -1px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-tertiary);
+}
+
+.step__icon .icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.2;
+}
+
+.step--done .step__icon {
+  color: var(--chance);
+}
+
+.step--warning .step__icon {
+  color: var(--warning-icon);
+}
+
+.step--error .step__icon {
+  color: var(--risk);
+}
+
+.step__ring {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.step__line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.step__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+.step--pending .step__title,
+.step--skipped .step__title {
+  color: var(--text-tertiary);
+  font-weight: 400;
+}
+
+/* Текущий шаг: по тексту пробегает мягкий блик, а в конце — многоточие. */
+.step--running .step__title {
+  background: linear-gradient(90deg, var(--text) 0%, var(--text) 38%, var(--text-tertiary) 50%, var(--text) 62%, var(--text) 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: text-shimmer 2.2s linear infinite;
+}
+
+.step--running .step__title::after {
+  content: '…';
+}
+
+.step__time {
+  color: var(--text-tertiary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.step__detail {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.step--warning .step__detail {
+  color: var(--warning);
+}
+
+.step__progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  color: var(--text-tertiary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.step__bar {
+  flex: 0 1 200px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-hover);
+}
+
+.step__bar-fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 420ms var(--ease-out);
+}
+
+.step__outlets {
+  margin-top: 6px;
+  color: var(--text-tertiary);
+  font-size: 12.5px;
+}
+
+.step__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 2px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.step__more:hover {
+  color: var(--text);
+}
+
+.step__more .icon {
+  width: 14px;
+  height: 14px;
+  transition: transform 200ms var(--ease-out);
+}
+
+.step__more[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+
+.step__items {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+  font-size: 13px;
+}
+
+.step__items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.step__item-label {
+  font-weight: 500;
+}
+
+.step__item-detail {
+  color: var(--text-tertiary);
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .chain {
+    --chain-pad: 14px;
+  }
+
+  .chain__clock {
+    display: none;
+  }
+
+  .chain__toggle span {
+    display: none;
+  }
+
+  .step__items li {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .step__item-detail {
+    text-align: left;
+  }
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
+  70% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes text-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -160% 0;
+  }
+}

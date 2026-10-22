@@ -23,8 +23,10 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "drf_spectacular",
+    "apps.accounts",
     "apps.companies",
     "apps.news",
+    "apps.summaries",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -86,21 +88,54 @@ STATIC_URL = "/static/"
 STATIC_ROOT = Path(os.environ.get("STATIC_ROOT", str(BASE_DIR / "staticfiles")))
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 REST_FRAMEWORK = {
+    # Токен первым: тогда неавторизованный запрос получает 401, а не 403.
+    # Basic здесь нет: через него пароль можно подбирать мимо лимита на вход.
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "apps.accounts.authentication.BearerTokenAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     # Поиск может ходить во внешние источники, поэтому у него свой лимит на пользователя.
-    "DEFAULT_THROTTLE_RATES": {"news_search": os.environ.get("NEWS_SEARCH_RATE", "60/min")},
+    "DEFAULT_THROTTLE_RATES": {
+        "news_search": os.environ.get("NEWS_SEARCH_RATE", "60/min"),
+        "login": os.environ.get("LOGIN_RATE", "10/min"),
+        # Сводка гоняет парсер и агента — дорогая операция, поэтому лимит в час.
+        "summaries": os.environ.get("SUMMARY_RATE", "30/hour"),
+        "questions": os.environ.get("QUESTION_RATE", "120/hour"),
+        # Переподключения к стриму редки; лимит не даёт открыть сотни потоков разом.
+        "streams": os.environ.get("STREAM_RATE", "300/hour"),
+    },
 }
+
+# За HTTPS-прокси: cookie только по HTTPS и схема из заголовка nginx.
+if os.environ.get("DJANGO_SECURE_COOKIES", "false").lower() == "true":
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SPECTACULAR_SETTINGS = {
     "TITLE": "News analytics API",
     "DESCRIPTION": "Профили компаний и новости по их темам для кейса Альфа-Банка.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
-    # Сама документация не секретная; ручки API по-прежнему требуют входа.
-    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    # Документация раскрывает устройство API, поэтому она только для сотрудников.
+    # Basic первым: браузер сам спросит логин и пароль.
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAdminUser"],
+    "SERVE_AUTHENTICATION": [
+        "rest_framework.authentication.BasicAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ],
     "COMPONENT_SPLIT_REQUEST": True,
 }
+
+ACCOUNTS = {
+    "TOKEN_TTL_MINUTES": int(os.environ.get("ACCOUNTS_TOKEN_TTL_MINUTES", "60")),
+    # Список демо-клиентов на экране входа. На стенде для жюри удобно, в бою — выключить.
+    "SHOW_DEMO_ACCOUNTS": os.environ.get("DEMO_ACCOUNTS_VISIBLE", "false").lower() == "true",
+}
+# Пароль демо-клиентов. Пусто — команда create_demo_clients их не создаёт.
+DEMO_CLIENT_PASSWORD = os.environ.get("DEMO_CLIENT_PASSWORD", "")
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -115,6 +150,8 @@ LOGGING = {
 
 # Исходные CSV кейса лежат в data/raw (см. data/README.md).
 DATA_DIR = Path(os.environ.get("DATA_DIR", str(BASE_DIR.parent / "data")))
+# Фронт; в разработке его раздаёт Django (config/urls.py), в Docker — nginx.
+FRONTEND_DIR = Path(os.environ.get("FRONTEND_DIR", str(BASE_DIR.parent / "frontend")))
 
 NEWS = {
     "TOPIC_TTL_MINUTES": int(os.environ.get("NEWS_TOPIC_TTL_MINUTES", "60")),

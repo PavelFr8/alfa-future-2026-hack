@@ -6,6 +6,8 @@
 !backend/**
 !nginx/
 !nginx/**
+!frontend/
+!frontend/**
 **/__pycache__
 **/*.pyc
 **/*.sqlite3

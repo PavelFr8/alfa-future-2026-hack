@@ -7,7 +7,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import Executor, wait
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from apps.companies.domain import CompanyProfile
 
@@ -219,10 +219,17 @@ class NewsSearch:
                 failed.add(topic_id)
         return {spec.id for spec in stale}, pending, failed
 
+    def oldest_allowed_date(self) -> date:
+        """Самый ранний день, за который у парсера есть новости (по местному времени)."""
+        return self._local_today() - timedelta(days=self._settings.window_days)
+
+    def _local_today(self) -> date:
+        return self._clock.now().astimezone(self._settings.timezone).date()
+
     def _period(self, query: SearchQuery, now: datetime) -> tuple[date, date]:
-        window_start = (now - timedelta(days=self._settings.window_days)).date()
+        window_start = self.oldest_allowed_date()
         date_from = max(query.date_from or window_start, window_start)
-        return date_from, query.date_to or now.date()
+        return date_from, query.date_to or self._local_today()
 
     def _find_articles(
         self,
@@ -233,8 +240,11 @@ class NewsSearch:
         query: SearchQuery,
     ) -> list[FoundArticle]:
         match_by_topic = {match.spec.id: match for match in matches}
-        start = datetime.combine(date_from, datetime.min.time(), tzinfo=UTC)
-        end = datetime.combine(date_to + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
+        midnight = datetime.min.time()
+        start = datetime.combine(date_from, midnight, tzinfo=self._settings.timezone)
+        end = datetime.combine(
+            date_to + timedelta(days=1), midnight, tzinfo=self._settings.timezone
+        )
         candidates = list(
             Article.objects.filter(
                 topics__in=list(match_by_topic), published_at__gte=start, published_at__lt=end

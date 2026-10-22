@@ -1,11 +1,8 @@
-from apps.news.domain.articles import article_id, clean_title, make_lead
+from apps.news.domain.articles import article_id, make_lead, strip_tracking_params
 
 
 def test_article_id_ignores_tracking_parameters_and_host_case():
-    assert article_id("https://news.google.com/rss/articles/CBMi123?oc=5") == article_id(
-        "https://NEWS.google.com/rss/articles/CBMi123"
-    )
-    assert article_id("https://site.ru/a?utm_source=tg") == article_id("https://site.ru/a")
+    assert article_id("https://SITE.ru/a?utm_source=yxnews&oc=5") == article_id("https://site.ru/a")
 
 
 def test_article_id_keeps_meaningful_query_parameters():
@@ -16,10 +13,35 @@ def test_article_id_keeps_meaningful_query_parameters():
     assert first.startswith("art_")
 
 
-def test_clean_title_removes_source_suffix_added_by_google_news():
-    assert clean_title("Ставка ЦБ РФ - Интерфакс", "Интерфакс") == "Ставка ЦБ РФ"
-    assert clean_title("Курс - доллар - Ведомости", "Ведомости") == "Курс - доллар"
-    assert clean_title("Ставка ЦБ РФ - Интерфакс", "ТАСС") == "Ставка ЦБ РФ - Интерфакс"
+def test_article_id_ignores_parameter_order():
+    assert article_id("https://site.ru/a?b=2&a=1") == article_id("https://site.ru/a?a=1&b=2")
+
+
+def test_article_id_tells_apart_links_in_cp1251():
+    assert article_id("https://site.ru/find?q=%EF%F0") != article_id(
+        "https://site.ru/find?q=%E0%E1"
+    )
+
+
+def test_strip_tracking_params_keeps_the_rest_of_the_link():
+    assert (
+        strip_tracking_params("https://www.interfax.ru/1?utm_source=yxnews&utm_medium=desktop")
+        == "https://www.interfax.ru/1"
+    )
+    assert (
+        strip_tracking_params("https://www.banki.ru/news/?id=5&utm_source=yxnews")
+        == "https://www.banki.ru/news/?id=5"
+    )
+
+
+def test_strip_tracking_params_does_not_reencode_parameters():
+    link = "https://site.ru/find?q=%EF%F0&page=2;full#top"
+
+    assert strip_tracking_params(link) == link
+    assert (
+        strip_tracking_params("https://site.ru/find?q=%EF%F0&yclid=7#top")
+        == "https://site.ru/find?q=%EF%F0#top"
+    )
 
 
 def test_make_lead_takes_first_paragraph_and_cuts_on_word_boundary():

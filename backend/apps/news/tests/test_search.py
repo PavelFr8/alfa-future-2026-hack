@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -184,3 +184,19 @@ def test_topic_that_failed_to_load_makes_result_partial(news, source):
     assert result.partial is True
     assert result.pending_topics == ()
     assert "недоступен" in result.topics[0].last_error
+
+
+def test_date_filter_uses_moscow_days(news, source):
+    source.articles["ключевая ставка ЦБ"] = [
+        raw_article("Ночью по Москве", published_at=datetime(2026, 10, 20, 22, 30, tzinfo=UTC)),
+        raw_article("Вечером накануне", published_at=datetime(2026, 10, 20, 20, 0, tzinfo=UTC)),
+    ]
+
+    result = search(
+        news,
+        topic_ids=("macro:key_rate",),
+        date_from=date(2026, 10, 21),
+        date_to=date(2026, 10, 21),
+    )
+
+    assert titles(result) == ["Ночью по Москве"]

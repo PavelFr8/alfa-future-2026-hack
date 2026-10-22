@@ -165,3 +165,15 @@ class TopicSerializer(serializers.ModelSerializer):
 
 class WarmupStartedSerializer(serializers.Serializer):
     topics = serializers.ListField(child=serializers.CharField())
+
+
+class ParserStatusSerializer(serializers.Serializer):
+    using_backup_source = serializers.BooleanField()
+    topics_total = serializers.IntegerField()
+    topics_fresh = serializers.IntegerField()
+    topics_failing = serializers.IntegerField()
+    articles_total = serializers.IntegerField()
+    articles_with_text = serializers.IntegerField()
+    text_queue = serializers.IntegerField()
+    searches_last_hour = serializers.IntegerField()
+    last_search_at = serializers.DateTimeField(allow_null=True)

@@ -109,16 +109,16 @@ class UnreachableSource:
 
     def search(self, query: str, date_from: date, date_to: date) -> list:
         self.calls += 1
-        raise SourceError("Google News не ответил")
+        raise SourceError("Яндекс Новости не ответили")
 
 
 def test_fallback_prefers_primary_source_when_it_works():
     primary, backup = FakeNewsSource(), FakeNewsSource()
-    primary.articles["ставка"] = [raw_article("Новость из Google News")]
+    primary.articles["ставка"] = [raw_article("Новость из Яндекс Новостей")]
 
     articles = FallbackSource(primary, backup).search("ставка", *MONTH)
 
-    assert [article.title for article in articles] == ["Новость из Google News"]
+    assert [article.title for article in articles] == ["Новость из Яндекс Новостей"]
     assert backup.calls == []
 
 
@@ -185,3 +185,21 @@ def test_unavailable_feeds_are_not_retried_on_every_search():
     with pytest.raises(SourceError):
         source.search("ключевая ставка", *MONTH)
     assert len(requests) == 2
+
+
+def test_feed_description_becomes_article_summary():
+    [article] = feeds_source(serve_feed).search("Китай экспорт", *MONTH)
+
+    assert article.summary == "Поставки зерна выросли за девять месяцев."
+
+
+def test_fallback_reports_when_it_works_on_backup():
+    clock = {"now": 0.0}
+    source = FallbackSource(UnreachableSource(), FakeNewsSource(), monotonic=lambda: clock["now"])
+    assert source.using_backup is False
+
+    source.search("ставка", *MONTH)
+    assert source.using_backup is True
+
+    clock["now"] = 601
+    assert source.using_backup is False

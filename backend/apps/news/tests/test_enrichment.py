@@ -8,7 +8,7 @@ from .fakes import NOW
 
 pytestmark = pytest.mark.django_db
 
-LINK = "https://news.google.com/rss/articles/CBMiSampleAAA"
+LINK = "https://www.interfax.ru/business/1"
 
 
 def make_article(article_id: str = "art_1", priority: int = 1, link: str = LINK) -> Article:
@@ -84,7 +84,7 @@ def test_most_recently_requested_articles_go_first(news, fetcher):
 def test_unexpected_error_on_one_article_does_not_stop_the_queue(news, fetcher):
     broken = make_article("art_broken", priority=10, link="https://news.example/broken")
     fine = make_article("art_fine", priority=5, link="https://news.example/fine")
-    fetcher.pages["https://news.example/broken"] = RuntimeError("декодер ссылок упал")
+    fetcher.pages["https://news.example/broken"] = RuntimeError("разбор страницы упал")
     fetcher.pages["https://news.example/fine"] = FetchedArticle(
         "https://www.interfax.ru/2", "Текст."
     )
@@ -95,5 +95,5 @@ def test_unexpected_error_on_one_article_does_not_stop_the_queue(news, fetcher):
     fine.refresh_from_db()
     assert processed == 2
     assert broken.enrich_attempts == 1
-    assert "декодер ссылок упал" in broken.enrich_error
+    assert "разбор страницы упал" in broken.enrich_error
     assert fine.enrich_status == EnrichStatus.DONE

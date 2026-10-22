@@ -89,6 +89,8 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Поиск может ходить во внешние источники, поэтому у него свой лимит на пользователя.
+    "DEFAULT_THROTTLE_RATES": {"news_search": os.environ.get("NEWS_SEARCH_RATE", "60/min")},
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "News analytics API",
@@ -104,6 +106,11 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
+    # Парсер делает сотни запросов; строка на каждый из них только засоряет лог.
+    "loggers": {
+        "httpx": {"level": "WARNING"},
+        "httpcore": {"level": "WARNING"},
+    },
 }
 
 # Исходные CSV кейса лежат в data/raw (см. data/README.md).
@@ -113,8 +120,10 @@ NEWS = {
     "TOPIC_TTL_MINUTES": int(os.environ.get("NEWS_TOPIC_TTL_MINUTES", "60")),
     "WINDOW_DAYS": int(os.environ.get("NEWS_WINDOW_DAYS", "30")),
     "SEARCH_BUDGET_SECONDS": float(os.environ.get("NEWS_SEARCH_BUDGET_SECONDS", "8")),
-    "SOURCE_WINDOW_DAYS": int(os.environ.get("NEWS_SOURCE_WINDOW_DAYS", "10")),
     "HTTP_TIMEOUT_SECONDS": float(os.environ.get("NEWS_HTTP_TIMEOUT_SECONDS", "15")),
     "ENRICH_TOP_N": int(os.environ.get("NEWS_ENRICH_TOP_N", "10")),
     "WARMUP_ENABLED": os.environ.get("NEWS_WARMUP_ENABLED", "false").lower() == "true",
+    # Пользователи считают дни по Москве, поэтому и фильтр по датам — по Москве.
+    "TIMEZONE": os.environ.get("NEWS_TIMEZONE", "Europe/Moscow"),
+    "RETENTION_DAYS": int(os.environ.get("NEWS_RETENTION_DAYS", "90")),
 }

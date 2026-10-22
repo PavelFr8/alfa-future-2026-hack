@@ -1,4 +1,4 @@
-"""Оригинал статьи по ссылке из Google News: настоящий адрес и текст."""
+"""Оригинал статьи по ссылке из выдачи: итоговый адрес после редиректов и текст."""
 
 import ipaddress
 import socket
@@ -7,7 +7,6 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 import trafilatura
-from googlenewsdecoder import gnewsdecoder
 
 from ..application.ports import FetchedArticle, FetchError
 
@@ -25,34 +24,24 @@ def resolve_host(host: str, port: int) -> list[str]:
     return [info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
 
 
-class GoogleNewsArticleFetcher:
+class ArticleDownloader:
     def __init__(
         self,
         client: httpx.Client,
-        decode: Callable[[str], dict] = gnewsdecoder,
         extract: Callable[[bytes], str | None] = extract_text,
         resolve: Callable[[str, int], list[str]] = resolve_host,
     ) -> None:
         self._client = client
-        self._decode = decode
         self._extract = extract
         self._resolve = resolve
 
     def fetch(self, source_link: str) -> FetchedArticle:
         try:
-            url, html = self._download(self._original_url(source_link))
+            url, html = self._download(source_link)
         except httpx.HTTPError as error:
             raise FetchError(f"Не удалось скачать статью: {error}") from error
         text = self._extract(html) if html else None
         return FetchedArticle(url=url, text=text[:MAX_TEXT_CHARS] if text else None)
-
-    def _original_url(self, link: str) -> str:
-        if urlsplit(link).hostname != "news.google.com":
-            return link
-        result = self._decode(link)
-        if not result.get("success"):
-            raise FetchError(f"Не удалось расшифровать ссылку Google News: {result.get('message')}")
-        return result["decoded_url"]
 
     def _download(self, url: str) -> tuple[str, bytes | None]:
         # Редиректы проходим сами, чтобы проверить каждый адрес: ссылки приходят извне.

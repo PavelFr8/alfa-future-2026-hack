@@ -2,7 +2,7 @@ import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
 
 TRACKING_PARAMS = frozenset({"oc", "fbclid", "gclid", "yclid"})
 
@@ -23,34 +23,36 @@ class RawArticle:
     source_name: str
     source_domain: str
     published_at: datetime
+    summary: str = ""  # анонс из ленты, если источник его даёт
+
+
+def strip_tracking_params(link: str) -> str:
+    """Убирает из ссылки метки вроде utm_source, которые дописывают агрегаторы.
+
+    Остальные параметры не раскодируем: часть сайтов пишет их в cp1251, и после
+    пересборки ссылка вела бы на другую страницу.
+    """
+    parts = urlsplit(link.strip())
+    kept = [pair for pair in parts.query.split("&") if pair and not _is_tracking(pair)]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "&".join(kept), parts.fragment))
+
+
+def _is_tracking(pair: str) -> bool:
+    name = pair.split("=", 1)[0]
+    return name in TRACKING_PARAMS or name.startswith("utm_")
 
 
 def article_id(link: str) -> str:
-    """Стабильный id статьи по ссылке, без учёта меток вроде utm_source."""
-    parts = urlsplit(link.strip())
-    params = [
-        (name, value)
-        for name, value in parse_qsl(parts.query, keep_blank_values=True)
-        if name not in TRACKING_PARAMS and not name.startswith("utm_")
-    ]
-    canonical = urlunsplit(
-        (parts.scheme.lower(), parts.netloc.lower(), parts.path, urlencode(sorted(params)), "")
-    )
+    """Стабильный id статьи по ссылке, без учёта меток, порядка параметров и регистра хоста."""
+    parts = urlsplit(strip_tracking_params(link))
+    query = "&".join(sorted(parts.query.split("&")))
+    canonical = urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path, query, ""))
     return "art_" + hashlib.sha256(canonical.encode()).hexdigest()[:16]
 
 
 def story_id(article_id: str) -> str:
     """Событие получает id своей первой статьи."""
     return "evt_" + article_id.removeprefix("art_")
-
-
-def clean_title(title: str, source_name: str) -> str:
-    # Google News дописывает к заголовку « - Издание».
-    title = title.strip()
-    suffix = f" - {source_name}"
-    if source_name and title.endswith(suffix):
-        return title.removesuffix(suffix).strip()
-    return title
 
 
 def make_lead(text: str | None, max_chars: int = 300) -> str:

@@ -18,9 +18,9 @@ from .application.refresh import TopicRefresher
 from .application.search import NewsSearch
 from .application.warmup import Warmup
 from .config import ParserSettings, load_parser_settings
-from .infrastructure.article_fetcher import GoogleNewsArticleFetcher
-from .infrastructure.google_news import GoogleNewsSource
+from .infrastructure.article_fetcher import ArticleDownloader
 from .infrastructure.rss_feeds import RssFeedsSource
+from .infrastructure.yandex_news import YandexNewsSource
 
 # Часть сайтов не отдаёт страницу без браузерного User-Agent.
 USER_AGENT = (
@@ -30,7 +30,7 @@ USER_AGENT = (
 # Недоступный сайт должен выясняться быстро, а не через полный таймаут запроса.
 CONNECT_TIMEOUT_SECONDS = 5
 # Потоки: поиск догружает темы запроса параллельно, worker качает тексты статей,
-# прогрев идёт не спеша, чтобы Google не начал отвечать 429.
+# прогрев идёт не спеша, чтобы источник не начал показывать капчу.
 SEARCH_THREADS = 8
 ENRICH_THREADS = 3
 WARMUP_THREADS = 3
@@ -45,11 +45,16 @@ class SystemClock:
 class NewsParser:
     settings: ParserSettings
     clock: Clock
+    source: NewsSource
     refresher: TopicRefresher
     search: NewsSearch
     enricher: ArticleEnricher
     warmup: Warmup
     background: Executor  # для задач, которые не должны держать HTTP-запрос
+
+    @property
+    def using_backup_source(self) -> bool:
+        return isinstance(self.source, FallbackSource) and self.source.using_backup
 
 
 def build_parser(
@@ -76,6 +81,7 @@ def build_parser(
     return NewsParser(
         settings=settings,
         clock=clock,
+        source=source,
         refresher=refresher,
         search=search,
         enricher=ArticleEnricher(fetcher, clock, pool(ENRICH_THREADS)),
@@ -103,15 +109,15 @@ def _default_parser() -> NewsParser:
     client = httpx.Client(
         timeout=httpx.Timeout(settings.http_timeout_seconds, connect=CONNECT_TIMEOUT_SECONDS),
         headers={"User-Agent": USER_AGENT},
+        # Один повтор при обрыве соединения: сайты изданий иногда сбрасывают первое.
+        transport=httpx.HTTPTransport(retries=1),
     )
-    # Google News в России заблокирован: без VPN работают только ленты изданий.
-    source = FallbackSource(
-        primary=GoogleNewsSource(client, window_days=settings.source_window_days),
-        backup=RssFeedsSource(client),
-    )
+    # Яндекс Новости ищут по всем российским изданиям; если они недоступны или показали капчу,
+    # остаются ленты крупных изданий за последние сутки.
+    source = FallbackSource(primary=YandexNewsSource(client), backup=RssFeedsSource(client))
     return build_parser(
         source=source,
-        fetcher=GoogleNewsArticleFetcher(client),
+        fetcher=ArticleDownloader(client),
         clock=SystemClock(),
         settings=settings,
     )

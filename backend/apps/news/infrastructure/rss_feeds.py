@@ -1,7 +1,7 @@
 """Ленты крупных российских изданий — запасной источник новостей.
 
-Ленты хранят от нескольких часов до пары суток, поэтому месяц назад не достают. Зато они
-доступны из России без VPN, в отличие от Google News.
+Ленты хранят от нескольких часов до пары суток, поэтому месяц назад не достают. Нужны на
+случай, когда Яндекс Новости недоступны или показывают капчу.
 """
 
 import logging
@@ -38,6 +38,7 @@ FEEDS_TTL_SECONDS = 300
 # Если не ответила ни одна лента, минуту не пробуем снова, чтобы поиск не ждал таймауты.
 FEEDS_RETRY_SECONDS = 60
 HTML_TAG = re.compile(r"<[^>]+>")
+SPACE_BEFORE_PUNCTUATION = re.compile(r"\s+([.,;:!?])")
 
 
 class RssFeedsSource:
@@ -107,16 +108,22 @@ def parse_feed(content: bytes, source_name: str) -> list[tuple[RawArticle, froze
         # Ссылку потом откроют агент и фронт, поэтому javascript: и подобное отбрасываем.
         if urlsplit(entry.link).scheme not in ("http", "https"):
             continue
+        summary = plain_text(entry.get("summary", ""))
         article = RawArticle(
             source_link=entry.link,
             title=entry.title.strip(),
             source_name=source_name,
             source_domain=(urlsplit(entry.link).hostname or "").removeprefix("www."),
             published_at=datetime(*published[:6], tzinfo=UTC),
+            summary=summary,
         )
-        summary = HTML_TAG.sub(" ", entry.get("summary", ""))
         items.append((article, title_tokens(f"{entry.title} {summary}")))
     return items
+
+
+def plain_text(html: str) -> str:
+    text = " ".join(HTML_TAG.sub(" ", html).split())
+    return SPACE_BEFORE_PUNCTUATION.sub(r"\1", text)
 
 
 def _covers(wanted: frozenset[str], words: frozenset[str]) -> bool:

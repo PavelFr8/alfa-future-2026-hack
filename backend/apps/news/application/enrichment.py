@@ -40,7 +40,7 @@ class ArticleEnricher:
             self._record_failure(article, error)
             return
         except Exception as error:
-            # Декодер ссылок и trafilatura могут упасть как угодно, а одна статья
+            # Разбор страницы в trafilatura может упасть как угодно, а одна статья
             # не должна останавливать всю очередь.
             logger.exception("Неожиданная ошибка при загрузке статьи %s", article_id)
             self._record_failure(article, error)

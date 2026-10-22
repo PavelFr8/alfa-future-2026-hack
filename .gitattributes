@@ -13,3 +13,6 @@
 *.7z binary
 *.woff binary
 *.woff2 binary
+
+# Готовая сборка лендинга: в diff на GitHub сворачивается.
+landing/dist/** linguist-generated=true

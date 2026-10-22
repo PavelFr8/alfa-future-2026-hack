@@ -31,9 +31,17 @@ if settings.DEBUG:
     mimetypes.add_type("image/svg+xml", ".svg")
     mimetypes.add_type("font/woff2", ".woff2")
     urlpatterns += [
-        path("", serve, {"path": "index.html", "document_root": settings.FRONTEND_DIR}),
+        # Лендинг команды: страницы, их скрипты и собранные ресурсы.
+        path("", serve, {"path": "index.html", "document_root": settings.LANDING_DIR}),
         re_path(
-            r"^(?P<path>(?:src|styles|fonts)/.+|favicon\.svg)$",
+            r"^(?P<path>(?:assets|fonts)/.+|[\w-]+\.(?:html|js|svg))$",
+            serve,
+            {"document_root": settings.LANDING_DIR},
+        ),
+        # Модуль «Анализ бизнеса».
+        path("app/", serve, {"path": "index.html", "document_root": settings.FRONTEND_DIR}),
+        re_path(
+            r"^app/(?P<path>(?:src|styles|fonts)/.+|favicon\.svg)$",
             serve,
             {"document_root": settings.FRONTEND_DIR},
         ),

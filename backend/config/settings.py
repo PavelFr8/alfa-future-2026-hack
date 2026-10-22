@@ -150,7 +150,9 @@ LOGGING = {
 
 # Исходные CSV кейса лежат в data/raw (см. data/README.md).
 DATA_DIR = Path(os.environ.get("DATA_DIR", str(BASE_DIR.parent / "data")))
-# Фронт; в разработке его раздаёт Django (config/urls.py), в Docker — nginx.
+# Фронт: с корня — лендинг команды (готовая сборка React), по /app/ — модуль «Анализ бизнеса».
+# В разработке их раздаёт Django (config/urls.py), в Docker — nginx.
+LANDING_DIR = Path(os.environ.get("LANDING_DIR", str(BASE_DIR.parent / "landing" / "dist")))
 FRONTEND_DIR = Path(os.environ.get("FRONTEND_DIR", str(BASE_DIR.parent / "frontend")))
 
 NEWS = {

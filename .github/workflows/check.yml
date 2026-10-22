@@ -43,8 +43,11 @@ jobs:
           curl --fail http://localhost:8080/health/
           curl --fail http://localhost:8080/admin/login/
           curl --fail http://localhost:8080/static/admin/css/base.css
+          # Лендинг команды с корня и модуль «Анализ бизнеса» в /app/.
           curl --fail --output /dev/null http://localhost:8080/
-          curl --fail --output /dev/null http://localhost:8080/src/main.js
+          curl --fail --output /dev/null http://localhost:8080/open-analysis.js
+          curl --fail --output /dev/null http://localhost:8080/app/
+          curl --fail --output /dev/null http://localhost:8080/app/src/main.js
           # Документация API закрыта: без входа — 401.
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:8080/api/docs/)" = 401
           docker compose exec -T backend python manage.py check

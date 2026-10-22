@@ -2,7 +2,7 @@
 (function () {
   var theme = null;
   try {
-    theme = window.localStorage.getItem('alfa-analysis-theme');
+    theme = window.localStorage.getItem('alfa-presentation-theme');
   } catch (error) {
     theme = null;
   }

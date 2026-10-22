@@ -8,6 +8,9 @@
 !nginx/**
 !frontend/
 !frontend/**
+# Из лендинга в образ нужна только готовая сборка.
+!landing/dist/
+!landing/dist/**
 **/__pycache__
 **/*.pyc
 **/*.sqlite3

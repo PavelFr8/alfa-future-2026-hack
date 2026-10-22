@@ -8,7 +8,8 @@ import { renderLogin } from './views/login.js';
 import { createShell } from './views/shell.js';
 import { renderSummaryPage } from './views/summary-page.js';
 
-const THEME_KEY = 'alfa-analysis-theme';
+// Тот же ключ, что у лендинга команды: тема, выбранная там, сохраняется и здесь.
+const THEME_KEY = 'alfa-presentation-theme';
 const app = document.getElementById('app');
 const state = { account: null, summaries: [], shell: null, cleanup: null, activeId: null, notice: null };
 

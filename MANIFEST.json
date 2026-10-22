@@ -1,0 +1,13 @@
+{
+  "project": "Анализ бизнеса",
+  "team": "Весьма крутые парни",
+  "source_commit": "260496ca6f57e8d4e9018fb0df306e862bcf96b2",
+  "prepared_on": "2026-10-22",
+  "framework": "React 19.3.1 / Vite 8.3.5",
+  "entry_document": "START_HERE.md",
+  "default_mode": "demo",
+  "backend_implementation_included": false,
+  "last_tests_passed": 35,
+  "browser_visual_verified": false,
+  "packaging_notes": "README test count corrected; application source and dist match the published source commit."
+}

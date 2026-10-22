@@ -4,13 +4,14 @@ import pytest
 
 from apps.accounts.models import ClientAccount, Role
 from apps.news.models import Article
-from apps.news.tests.fakes import InlineExecutor, StalledExecutor
+from apps.news.tests.fakes import InlineExecutor, StalledExecutor, raw_article
 from apps.summaries.application.answer_pipeline import AnswerPipeline
 from apps.summaries.application.runs import RunService, snapshot
 from apps.summaries.application.summary_pipeline import SummaryPipeline
 from apps.summaries.container import build_runner
 from apps.summaries.infrastructure.draft_agent import DraftAgent
 from apps.summaries.models import Run, Summary
+from apps.summaries.tests.conftest import topic_queries
 
 pytestmark = pytest.mark.django_db
 
@@ -46,6 +47,40 @@ def test_summary_goes_through_every_step_and_ends_with_result(runner, client_use
     assert steps(run)["events"]["title"] == "Отобрано 4 события из 4"
     assert all("duration_ms" in step for step in steps(run).values())
     assert run.status == Run.Status.DONE
+
+
+def test_summary_carries_numbers_for_charts(runner, client_user, company_news):
+    result = result_of(start(runner, client_user))
+    coverage = result["coverage"]
+
+    by_day = {day["date"]: day["articles"] for day in coverage["by_day"]}
+    assert coverage["by_day"][0]["date"] == result["period"]["from"]
+    assert coverage["by_day"][-1]["date"] == result["period"]["to"]
+    assert by_day["2026-10-20"] == 2
+    assert by_day["2026-10-21"] == 0
+    assert sum(by_day.values()) == result["stats"]["articles"]
+
+    assert len(coverage["by_topic"]) == result["stats"]["topics"]
+    key_rate = next(topic for topic in coverage["by_topic"] if topic["id"] == "macro:key_rate")
+    assert key_rate["articles"] == 2
+    assert key_rate["stories"] == 1  # две статьи про одно повышение ставки — один сюжет
+    assert [outlet["articles"] for outlet in coverage["by_outlet"]] == [1, 1, 1, 1, 1]
+    assert coverage["complete_from"] is None
+
+
+def test_charts_mark_days_cut_off_by_search_depth(runner, client_user, source, sample_companies):
+    """Источник отдаёт на запрос не больше 200 статей. Самая обсуждаемая тема не достаёт
+    до начала периода, и дни до её первой статьи на графике — неполные."""
+    query = topic_queries("U_1")["macro:key_rate"]
+    source.articles[query] = [
+        raw_article(f"Ставка, выпуск {n}", days_ago=n / 20, link=f"https://news.example/rate/{n}")
+        for n in range(200)
+    ]
+
+    coverage = result_of(start(runner, client_user))["coverage"]
+
+    # Самая старая статья: 21.10 12:00 UTC минус 9,95 дня — это 11 октября по Москве.
+    assert coverage["complete_from"] == "2026-10-11"
 
 
 def test_every_claim_points_to_a_real_article(runner, client_user, company_news):

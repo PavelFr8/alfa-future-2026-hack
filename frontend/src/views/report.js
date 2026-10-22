@@ -1,4 +1,5 @@
-// Готовая сводка: главное, риски и возможности, действия, события и источники.
+// Готовая сводка: главное, новостной фон в цифрах, риски и возможности, действия, события
+// и источники.
 // Каждый вывод ссылается на статьи — сноска [n] открывает карточку источника.
 
 import { h, safeUrl, toast } from '../dom.js';
@@ -6,6 +7,7 @@ import { toMarkdown } from '../export.js';
 import { count, formatDateTime, formatDay, inOutlets } from '../format.js';
 import { icon } from '../icons.js';
 import { showSource } from '../popover.js';
+import { coverageSection, periodDays } from './coverage.js';
 
 const SOURCES_SHOWN = 8;
 const IMPACTS = {
@@ -36,6 +38,7 @@ export function renderReport(result, { chain, getMessages }) {
     header(result, chain, getMessages),
     result.generator === 'draft' ? draftNotice() : null,
     highlights(result, sources),
+    coverageSection(result),
     findings(result, sources),
     actions(result, sources),
     events(result, sources),
@@ -74,13 +77,12 @@ function indexSources(result) {
 }
 
 function header(result, chain, getMessages) {
-  const days = Math.round((Date.parse(result.period.to) - Date.parse(result.period.from)) / 86_400_000);
   const { stats } = result;
   return h('header', { class: 'report__header' },
     h('p', { class: 'report__kicker' }, `Сводка · ${formatDateTime(result.generated_at)}`),
     h('h1', { id: 'report-title', class: 'report__title', tabindex: '-1' }, result.title),
     h('ul', { class: 'report__facts' },
-      fact('clock', `За ${count(days, 'день', 'дня', 'дней')}`),
+      fact('clock', `За ${count(periodDays(result), 'день', 'дня', 'дней')}`),
       fact('newspaper', `${count(stats.articles, 'статья', 'статьи', 'статей')} ${inOutlets(stats.outlets)}`),
       fact('eye', `Для роли «${result.audience.title}»`)),
     chain,

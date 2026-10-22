@@ -2,6 +2,8 @@
 const TIME_ZONE = 'Europe/Moscow';
 
 const dayMonth = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: TIME_ZONE });
+const dayMonthShort = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: TIME_ZONE });
+const numbers = new Intl.NumberFormat('ru-RU');
 const hoursMinutes = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE });
 const calendarDay = new Intl.DateTimeFormat('en-CA', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: TIME_ZONE,
@@ -26,6 +28,21 @@ export function inOutlets(number) {
 
 export function formatDay(value) {
   return dayMonth.format(new Date(value));
+}
+
+// «20 окт.» — для подписей оси времени.
+export function formatShortDay(value) {
+  return dayMonthShort.format(new Date(value));
+}
+
+// «2 324» — с пробелом между разрядами.
+export function formatNumber(value) {
+  return numbers.format(value);
+}
+
+// Календарный день по Москве: «2026-10-20».
+export function moscowDay(value) {
+  return calendarDay.format(new Date(value));
 }
 
 export function formatTime(value) {

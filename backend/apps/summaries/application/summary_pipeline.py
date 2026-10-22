@@ -7,9 +7,10 @@ import time
 from collections import defaultdict
 from concurrent.futures import Executor, as_completed
 from concurrent.futures import TimeoutError as WaitTimeout
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
-from django.db.models import Count
+from django.db.models import Count, Min
+from django.db.models.functions import TruncDate
 
 from apps.accounts.models import Role
 from apps.companies.domain import CompanyProfile
@@ -20,7 +21,7 @@ from apps.news.container import NewsParser
 from apps.news.domain.articles import EnrichStatus
 from apps.news.domain.catalog import describe_reason
 from apps.news.domain.topics import Freshness, TopicMatch, freshness
-from apps.news.models import Article, Topic
+from apps.news.models import Article, ArticleTopic, Topic
 
 from ..models import Run, Summary
 from .brief import Brief, BriefArticle, BriefEvent, BriefTopic, SummaryAgent
@@ -36,6 +37,10 @@ EVENTS_FOR_AGENT = 20
 ARTICLES_TO_READ = 8
 ARTICLES_PER_EVENT = 6
 TOP_OUTLETS = 3
+CHART_OUTLETS = 8
+# Яндекс Новости отдают на запрос не больше 10 страниц по 20 статей. Тема, у которой
+# столько набралось, упёрлась в глубину поиска и могла не дотянуться до начала периода.
+SEARCH_DEPTH = 200
 
 
 class SummaryPipeline:
@@ -50,6 +55,8 @@ class SummaryPipeline:
         profile = self._profile(summary, progress)
         matches, topics = self._topics(summary, progress)
         articles, outlets = self._news(matches, progress)
+        # Считаем сразу после поиска, чтобы цифры графиков совпали со статистикой сводки.
+        coverage = self._coverage_details(topics)
         stories = self._events(summary, progress)
         chosen = stories[:EVENTS_FOR_AGENT]
         texts = self._reading(chosen, progress)
@@ -80,6 +87,7 @@ class SummaryPipeline:
             "generator": self._agent.name,
             **checked.content,
             "sources": _sources(brief, checked),
+            "coverage": coverage,
             "stats": {
                 "articles": articles,
                 "outlets": outlets,
@@ -195,14 +203,72 @@ class SummaryPipeline:
 
     def _coverage(self, topic_ids: list[str]) -> tuple[int, list[str]]:
         """Сколько статей за период по темам компании и в каких изданиях, частые первыми."""
-        rows = (
+        outlets = self._outlet_counts(topic_ids)
+        total = sum(articles for _, articles in outlets)
+        return total, [name for name, _ in outlets if name]
+
+    def _outlet_counts(self, topic_ids: list[str]) -> list[tuple[str, int]]:
+        return list(
             Article.objects.filter(topics__in=topic_ids, published_at__gte=self._period_start())
             .values("source_name")
             .annotate(articles=Count("id", distinct=True))
             .order_by("-articles", "source_name")
+            .values_list("source_name", "articles")
         )
-        total = sum(row["articles"] for row in rows)
-        return total, [row["source_name"] for row in rows if row["source_name"]]
+
+    def _coverage_details(self, topics: tuple[BriefTopic, ...]) -> dict:
+        """Цифры для графиков: сколько статей выходило по дням, сколько разных сюжетов
+        по каждой теме и в каких изданиях."""
+        topic_ids = [topic.id for topic in topics]
+        start = self._period_start()
+        timezone = self._parser.settings.timezone
+        per_day = dict(
+            Article.objects.filter(topics__in=topic_ids, published_at__gte=start)
+            .annotate(day=TruncDate("published_at", tzinfo=timezone))
+            .values("day")
+            .annotate(articles=Count("id", distinct=True))
+            .values_list("day", "articles")
+        )
+        per_topic = {
+            row["topic"]: row
+            for row in ArticleTopic.objects.filter(
+                topic__in=topic_ids, article__published_at__gte=start
+            )
+            .values("topic")
+            .annotate(
+                articles=Count("article"),
+                stories=Count("article__cluster_id", distinct=True),
+                oldest=Min("article__published_at"),
+            )
+        }
+        by_topic = []
+        for topic in topics:
+            row = per_topic.get(topic.id, {})
+            by_topic.append(
+                {
+                    "id": topic.id,
+                    "title": topic.title,
+                    "articles": row.get("articles", 0),
+                    "stories": row.get("stories", 0),
+                }
+            )
+        first = start.date()
+        days = [first + timedelta(days=n) for n in range((self._today() - first).days + 1)]
+        # Темы, упёршиеся в глубину поиска, начинаются позже периода: до их первой статьи
+        # данные по дням неполные, и график должен это показать.
+        cut_off = [
+            row["oldest"].astimezone(timezone).date()
+            for row in per_topic.values()
+            if row["articles"] >= SEARCH_DEPTH
+        ]
+        complete_from = max(cut_off, default=first)
+        outlets = [(name, n) for name, n in self._outlet_counts(topic_ids) if name]
+        return {
+            "by_day": [{"date": day.isoformat(), "articles": per_day.get(day, 0)} for day in days],
+            "by_topic": sorted(by_topic, key=lambda item: -item["stories"]),
+            "by_outlet": [{"name": name, "articles": n} for name, n in outlets[:CHART_OUTLETS]],
+            "complete_from": complete_from.isoformat() if complete_from > first else None,
+        }
 
     def _events(self, summary: Summary, progress: RunProgress) -> list[FoundArticle]:
         progress.check_cancelled()

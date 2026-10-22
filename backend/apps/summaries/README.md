@@ -106,9 +106,21 @@ data: { …сводка… }
   "actions": [{"title": "…", "event_ids": ["evt_…"]}],
   "sources": [{"id": "art_…", "title": "…", "publisher": "РБК", "domain": "rbc.ru", "url": "https://…", "published_at": "…"}],
   "suggested_questions": ["…"],
-  "stats": {"articles": 2465, "outlets": 794, "topics": 13, "events": 200, "duration_ms": 30000}
+  "stats": {"articles": 2465, "outlets": 794, "topics": 13, "events": 200, "duration_ms": 30000},
+  "coverage": {
+    "by_day": [{"date": "2026-09-22", "articles": 64}, …],
+    "by_topic": [{"id": "macro:key_rate", "title": "Ключевая ставка ЦБ", "articles": 169, "stories": 144}, …],
+    "by_outlet": [{"name": "РБК", "articles": 96}, …],
+    "complete_from": "2026-10-08"
+  }
 }
 ```
+
+`coverage` — цифры для графиков «Новостного фона», посчитанные в момент поиска: статьи
+за каждый день периода, сюжеты по темам (перепечатки одной новости — один сюжет) и восемь
+самых активных изданий. Яндекс Новости отдают на запрос не больше 200 статей, поэтому самые
+обсуждаемые темы могут не дотянуться до начала периода: `complete_from` — день, с которого
+данные по дням полные (`null`, если полные за весь период). Фронт затеняет дни до него.
 
 `impact`: `risk`, `opportunity`, `neutral`. `level`: `high`, `medium`, `low`. Ответ на вопрос —
 `{"message": {"id", "author", "text", "sources", "run_id", "created_at"}}`, сноски в тексте —

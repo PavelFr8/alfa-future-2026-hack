@@ -22,6 +22,9 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "drf_spectacular",
+    "apps.companies",
+    "apps.news",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -85,10 +88,33 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+SPECTACULAR_SETTINGS = {
+    "TITLE": "News analytics API",
+    "DESCRIPTION": "Профили компаний и новости по их темам для кейса Альфа-Банка.",
+    "VERSION": "0.1.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    # Сама документация не секретная; ручки API по-прежнему требуют входа.
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "COMPONENT_SPLIT_REQUEST": True,
 }
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
+}
+
+# Исходные CSV кейса лежат в data/raw (см. data/README.md).
+DATA_DIR = Path(os.environ.get("DATA_DIR", str(BASE_DIR.parent / "data")))
+
+NEWS = {
+    "TOPIC_TTL_MINUTES": int(os.environ.get("NEWS_TOPIC_TTL_MINUTES", "60")),
+    "WINDOW_DAYS": int(os.environ.get("NEWS_WINDOW_DAYS", "30")),
+    "SEARCH_BUDGET_SECONDS": float(os.environ.get("NEWS_SEARCH_BUDGET_SECONDS", "8")),
+    "SOURCE_WINDOW_DAYS": int(os.environ.get("NEWS_SOURCE_WINDOW_DAYS", "10")),
+    "HTTP_TIMEOUT_SECONDS": float(os.environ.get("NEWS_HTTP_TIMEOUT_SECONDS", "15")),
+    "ENRICH_TOP_N": int(os.environ.get("NEWS_ENRICH_TOP_N", "10")),
+    "WARMUP_ENABLED": os.environ.get("NEWS_WARMUP_ENABLED", "false").lower() == "true",
 }

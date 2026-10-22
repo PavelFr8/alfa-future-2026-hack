@@ -76,10 +76,10 @@ class NewsLookup(Protocol):
 
 
 class SummaryAgent(Protocol):
+    """Шаги заранее не объявляются: агент сообщает о каждом через progress.step, когда за
+    него берётся, и делает столько шагов, сколько нужно."""
+
     name: str
-    # Шаги агента для плана, который фронт показывает заранее: (id, название).
-    summary_steps: tuple[tuple[str, str], ...]
-    answer_steps: tuple[tuple[str, str], ...]
 
     def write_summary(self, brief: Brief, progress: RunProgress) -> dict:
         """Возвращает title, highlights, events, risks, opportunities, actions,

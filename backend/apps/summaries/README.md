@@ -51,8 +51,7 @@ container.py           сборка; тесты подменяют её чере
 ```text
 id: 1
 event: started
-data: {"run_id": "run_…", "kind": "summary", "summary_id": "sum_…", "conversation_id": "conv_…",
-       "plan": [{"id": "profile", "title": "Профиль компании"}, …]}
+data: {"run_id": "run_…", "kind": "summary", "summary_id": "sum_…", "conversation_id": "conv_…"}
 
 id: 7
 event: step
@@ -78,10 +77,10 @@ data: { …сводка… }
   (список с пояснениями, например темы и почему выбраны), `duration_ms`.
 - Работа заканчивается одним из событий: `result`, `error` (`{"message", "retryable"}`) или
   `cancelled`. Раз в 15 секунд сервер шлёт комментарий `: ping`.
-- Шаги сводки: `profile`, `topics`, `news`, `events`, `reading`, затем шаги агента
-  (у чернового — `impact`, `findings`), затем `check`. Шаги ответа на вопрос задаёт агент;
-  если он добавит шаг не из плана (например, `search`), фронт вставит его перед первым
-  ещё не начатым.
+- Сколько будет шагов, заранее неизвестно: агент делает столько, сколько нужно, и может
+  поискать ещё раз. Фронт рисует шаг, когда приходит его первое событие, в порядке прихода.
+  Сейчас сводка проходит `profile`, `topics`, `news`, `events`, `reading`, затем шаги агента
+  (у чернового — `impact`, `findings`) и `check`.
 
 ## Сводка
 
@@ -117,10 +116,11 @@ data: { …сводка… }
 
 ## Как подключить настоящего агента
 
-1. Реализовать протокол `SummaryAgent` из `application/brief.py`: `name`, `summary_steps`,
-   `answer_steps`, `write_summary(brief, progress)` и `answer(question, news, progress)`.
+1. Реализовать протокол `SummaryAgent` из `application/brief.py`: `name`,
+   `write_summary(brief, progress)` и `answer(question, news, progress)`.
 2. О своих шагах сообщать через `progress.step(id, StepStatus.RUNNING, "Оцениваю влияние")`
-   и затем `StepStatus.DONE` с итогом. Между долгими шагами — `progress.check_cancelled()`.
+   и затем `StepStatus.DONE` с итогом. Объявлять шаги заранее не нужно: новый `id` — новая
+   строка в цепочке. Между долгими шагами — `progress.check_cancelled()`.
    Если шаг молчит дольше пяти минут, работа будет признана оборванной, поэтому долгий вызов
    LLM лучше сопровождать промежуточными `progress.step(...)` с обновлённым `detail`.
 3. Ссылаться только на `id` событий и статей из брифа; в тексте ответа — `[art_…]`. Проверка

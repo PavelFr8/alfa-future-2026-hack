@@ -1,5 +1,6 @@
 // Состояние цепочки шагов агента. Чистые функции: событие на входе — новое состояние на
-// выходе, старое не меняется.
+// выходе, старое не меняется. Сколько будет шагов, заранее неизвестно: шаг появляется,
+// когда агент за него берётся.
 
 export const TERMINAL_EVENTS = new Set(['result', 'error', 'cancelled']);
 export const FINISHED = new Set(['done', 'warning', 'error', 'skipped']);
@@ -16,17 +17,11 @@ export function applyEvent(chain, event, now = Date.now()) {
         status: 'running',
         runId: event.data.run_id ?? chain.runId,
         startedAt: chain.startedAt ?? now,
-        steps: withPlan(chain.steps, event.data.plan ?? []),
       };
     case 'step':
       return { ...chain, steps: upsertStep(chain.steps, event.data, now) };
     case 'result':
-      return {
-        ...chain,
-        status: 'done',
-        finishedAt: now,
-        steps: chain.steps.filter((step) => step.status !== 'pending'),
-      };
+      return { ...chain, status: 'done', finishedAt: now };
     case 'error':
       return {
         ...chain,
@@ -50,7 +45,7 @@ export function applyEvent(chain, event, now = Date.now()) {
 // Итог уже завершённой работы с сервера — для истории и «Как подготовлена».
 export function fromSnapshot(snapshot) {
   const status = { done: 'done', failed: 'error', cancelled: 'cancelled' }[snapshot.status] ?? 'running';
-  const steps = snapshot.steps.map((step) => ({ planTitle: step.title, ...step }));
+  const { steps } = snapshot;
   return {
     ...createChain(),
     status,
@@ -78,27 +73,10 @@ export function currentStep(chain) {
   return chain.steps.find((step) => step.status === 'running') ?? null;
 }
 
-function withPlan(steps, plan) {
-  const known = new Map(steps.map((step) => [step.id, step]));
-  const planned = plan.map((item) => known.get(item.id) ?? pendingStep(item));
-  const unplanned = steps.filter((step) => !plan.some((item) => item.id === step.id));
-  return [...planned, ...unplanned];
-}
-
-function pendingStep({ id, title }) {
-  return { id, title, planTitle: title, status: 'pending', detail: '' };
-}
-
 function upsertStep(steps, data, now) {
   const finishedAt = FINISHED.has(data.status) ? now : null;
   const index = steps.findIndex((step) => step.id === data.id);
-  if (index === -1) {
-    // Шага не было в плане (агент решил поискать ещё): ставим его перед первым не начатым.
-    const step = { planTitle: data.title, ...data, startedAt: now, finishedAt };
-    const firstPending = steps.findIndex((item) => item.status === 'pending');
-    if (firstPending === -1) return [...steps, step];
-    return [...steps.slice(0, firstPending), step, ...steps.slice(firstPending)];
-  }
+  if (index === -1) return [...steps, { ...data, startedAt: now, finishedAt }];
   const previous = steps[index];
   const step = { ...previous, ...data, startedAt: previous.startedAt ?? now, finishedAt };
   return steps.map((item, position) => (position === index ? step : item));

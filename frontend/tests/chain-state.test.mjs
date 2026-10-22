@@ -3,27 +3,19 @@ import { test } from 'node:test';
 
 import { applyEvent, createChain, fromSnapshot, stepElapsed } from '../src/chain-state.js';
 
-const plan = [
-  { id: 'profile', title: 'Профиль компании' },
-  { id: 'news', title: 'Новости' },
-  { id: 'check', title: 'Проверка источников' },
-];
-
 function play(...events) {
   return events.reduce((chain, [event, now]) => applyEvent(chain, event, now), createChain());
 }
 
-const started = { type: 'started', data: { run_id: 'run_1', plan } };
+const started = { type: 'started', data: { run_id: 'run_1' } };
 const step = (data) => ({ type: 'step', data });
 
-test('plan shows every step as pending before work starts', () => {
+test('chain starts empty: no steps until the agent takes one up', () => {
   const chain = play([started, 0]);
 
   assert.equal(chain.status, 'running');
   assert.equal(chain.runId, 'run_1');
-  assert.deepEqual(chain.steps.map((item) => [item.id, item.status]), [
-    ['profile', 'pending'], ['news', 'pending'], ['check', 'pending'],
-  ]);
+  assert.deepEqual(chain.steps, []);
 });
 
 test('step updates replace the same row instead of adding new ones', () => {
@@ -35,32 +27,24 @@ test('step updates replace the same row instead of adding new ones', () => {
   );
 
   const news = chain.steps.find((item) => item.id === 'news');
-  assert.equal(chain.steps.length, 3);
+  assert.equal(chain.steps.length, 1);
   assert.equal(news.status, 'done');
   assert.equal(news.title, 'Найдено 164 статьи');
   assert.equal(news.startedAt, 100);
   assert.equal(stepElapsed(news), 1500);
 });
 
-test('step that was not planned goes before the first pending step', () => {
+test('steps line up in the order the agent takes them up', () => {
   const chain = play(
     [started, 0],
-    [step({ id: 'profile', status: 'done', title: 'Профиль изучен' }), 10],
+    [step({ id: 'profile', status: 'running', title: 'Изучаю профиль' }), 10],
     [step({ id: 'search', status: 'running', title: 'Ищу свежие новости' }), 20],
+    [step({ id: 'profile', status: 'done', title: 'Профиль изучен' }), 30],
+    [step({ id: 'search', status: 'done', title: 'Найдено 12 статей' }), 40],
+    [step({ id: 'search-2', status: 'running', title: 'Ищу ещё' }), 50],
   );
 
-  assert.deepEqual(chain.steps.map((item) => item.id), ['profile', 'search', 'news', 'check']);
-});
-
-test('result drops steps that never ran', () => {
-  const chain = play(
-    [started, 0],
-    [step({ id: 'profile', status: 'done', title: 'Профиль изучен' }), 10],
-    [{ type: 'result', data: {} }, 20],
-  );
-
-  assert.equal(chain.status, 'done');
-  assert.deepEqual(chain.steps.map((item) => item.id), ['profile']);
+  assert.deepEqual(chain.steps.map((item) => item.id), ['profile', 'search', 'search-2']);
 });
 
 test('error marks the running step and keeps the message', () => {
@@ -99,5 +83,5 @@ test('snapshot from history becomes a finished chain', () => {
 
   assert.equal(chain.status, 'done');
   assert.equal(chain.durationMs, 41000);
-  assert.equal(chain.steps[0].planTitle, 'Найдено 164 статьи');
+  assert.equal(chain.steps[0].title, 'Найдено 164 статьи');
 });

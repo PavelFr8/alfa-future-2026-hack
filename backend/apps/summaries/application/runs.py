@@ -49,7 +49,7 @@ class RunService:
                 run = Run.objects.create(
                     user=user, summary=summary, kind=Run.Kind.SUMMARY, request_id=request_id
                 )
-                self._announce(run, self._summaries.plan())
+                self._announce(run)
         except IntegrityError:
             # Тот же запрос пришёл дважды одновременно: отдаём работу, которую создал первый.
             return Run.objects.get(user=user, request_id=request_id)
@@ -68,7 +68,7 @@ class RunService:
                 Message.objects.create(
                     summary=summary, run=run, author=Message.Author.USER, text=text
                 )
-                self._announce(run, self._answers.plan())
+                self._announce(run)
         except IntegrityError:
             return Run.objects.get(user=user, request_id=request_id)
         self._executor.submit(self._execute, run.pk, self._answers.run)
@@ -82,7 +82,7 @@ class RunService:
         )
         return stopped == 1
 
-    def _announce(self, run: Run, plan: list[dict]) -> None:
+    def _announce(self, run: Run) -> None:
         RunProgress(run).emit(
             "started",
             {
@@ -90,7 +90,6 @@ class RunService:
                 "kind": run.kind,
                 "summary_id": run.summary_id,
                 "conversation_id": run.summary.conversation_id,
-                "plan": plan,
             },
         )
 

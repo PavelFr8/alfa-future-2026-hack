@@ -14,7 +14,7 @@ from apps.summaries.models import Run, Summary
 
 pytestmark = pytest.mark.django_db
 
-PLAN = ["profile", "topics", "news", "events", "reading", "impact", "findings", "check"]
+STEPS = ["profile", "topics", "news", "events", "reading", "impact", "findings", "check"]
 
 
 def start(runner, user) -> Run:
@@ -38,10 +38,9 @@ def result_of(run: Run) -> dict:
 def test_summary_goes_through_every_step_and_ends_with_result(runner, client_user, company_news):
     run = start(runner, client_user)
 
-    started = run.events.get(kind="started").data
-    assert [step["id"] for step in started["plan"]] == PLAN
+    assert kinds(run)[0] == "started"
     assert kinds(run)[-1] == "result"
-    assert list(steps(run)) == PLAN
+    assert list(steps(run)) == STEPS
     assert steps(run)["news"]["title"] == "Найдено 5 статей в 5 изданиях"
     assert steps(run)["news"]["outlets_total"] == 5
     assert steps(run)["events"]["title"] == "Отобрано 4 события из 4"
@@ -137,9 +136,6 @@ class CancelledAtTheFinish:
 
     def __init__(self, pipeline) -> None:
         self._pipeline = pipeline
-
-    def plan(self) -> list[dict]:
-        return self._pipeline.plan()
 
     def run(self, run: Run, progress) -> dict:
         result = self._pipeline.run(run, progress)

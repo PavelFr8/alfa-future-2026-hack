@@ -164,8 +164,6 @@ def level_of(topic: BriefTopic, events: int) -> str:
 
 class DraftAgent:
     name = "draft"
-    summary_steps = (("impact", "Влияние на компанию"), ("findings", "Риски и возможности"))
-    answer_steps = (("lookup", "Поиск в сводке"), ("compose", "Ответ"))
 
     def write_summary(self, brief: Brief, progress: RunProgress) -> dict:
         progress.step("impact", StepStatus.RUNNING, "Оцениваю влияние на компанию")

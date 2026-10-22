@@ -132,6 +132,11 @@
   border-top: 1px solid var(--border);
 }
 
+/* До первого шага список пуст — не рисуем под шапкой пустую полосу. */
+.chain__steps:empty {
+  display: none;
+}
+
 .chain__notice {
   display: flex;
   align-items: center;
@@ -159,7 +164,8 @@
   animation: rise 260ms var(--ease-out) both;
 }
 
-/* Тонкая линия между шагами — как нитка, на которую нанизана работа агента. */
+/* Тонкая линия между шагами — как нитка, на которую нанизана работа агента. Шаги
+   появляются по ходу работы, и линия дорисовывается вниз к каждому новому. */
 .step:not(:last-child)::before {
   content: '';
   position: absolute;
@@ -168,6 +174,8 @@
   left: 11.5px;
   width: 1px;
   background: var(--border);
+  transform-origin: top;
+  animation: draw-down 320ms var(--ease-out) both;
 }
 
 .step--done:not(:last-child)::before {
@@ -205,13 +213,6 @@
   color: var(--risk);
 }
 
-.step__ring {
-  width: 12px;
-  height: 12px;
-  border: 1.5px solid var(--border-strong);
-  border-radius: 50%;
-}
-
 .step__line {
   display: flex;
   align-items: baseline;
@@ -226,7 +227,6 @@
   font-weight: 500;
 }
 
-.step--pending .step__title,
 .step--skipped .step__title {
   color: var(--text-tertiary);
   font-weight: 400;
@@ -381,6 +381,12 @@
 
   100% {
     box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes draw-down {
+  from {
+    transform: scaleY(0);
   }
 }
 

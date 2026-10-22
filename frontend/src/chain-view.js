@@ -1,5 +1,7 @@
 // Цепочка шагов агента: текущий шаг крутится, готовые отмечены галочкой
 // и с цифрами, после готовности цепочка сворачивается в одну строку.
+// Плана нет: строка шага появляется, когда агент за него берётся, — поэтому в шапке
+// считаем пройденные шаги, а не «шаг 3 из 8».
 //
 // Строки шагов создаются один раз и дальше меняются точечно: при полной перерисовке
 // сбрасывались бы анимации, выделение текста и прокрутка.
@@ -14,7 +16,7 @@ import {
   stepElapsed,
 } from './chain-state.js';
 import { h, setText, sleep, uid } from './dom.js';
-import { count, formatClock, formatDuration } from './format.js';
+import { count, formatClock, formatDuration, plural } from './format.js';
 import { icon } from './icons.js';
 
 // Шаг, который завершился мгновенно, всё равно показываем хотя бы столько, иначе строки мигают.
@@ -149,7 +151,9 @@ export function createChainView({ kind = 'summary', snapshot = null, onStop = nu
     const total = state.steps.length;
     const finished = state.steps.filter((step) => FINISHED.has(step.status)).length;
     if (state.status === 'running' || state.status === 'idle') {
-      return total ? `Шаг ${Math.min(finished + 1, total)} из ${total}` : 'Подключаюсь…';
+      if (!total) return 'Подключаюсь…';
+      if (!finished) return '';
+      return `${plural(finished, 'Пройден', 'Пройдено', 'Пройдено')} ${count(finished, 'шаг', 'шага', 'шагов')}`;
     }
     if (state.status === 'done') {
       return [count(total, 'шаг', 'шага', 'шагов'), summaryLine].filter(Boolean).join(' · ');
@@ -186,7 +190,7 @@ export function createChainView({ kind = 'summary', snapshot = null, onStop = nu
       if (!row) continue;
       // Доли секунды — шум: время показываем, только когда шаг занял хотя бы секунду.
       const elapsed = stepElapsed(step, now);
-      const show = elapsed != null && step.status !== 'pending' && elapsed >= 1000;
+      const show = elapsed != null && elapsed >= 1000;
       setText(row.time, show ? formatDuration(elapsed) : '');
     }
   }
@@ -260,7 +264,7 @@ function updateRow(row, step) {
     row.element.className = `step step--${step.status}`;
     row.iconSlot.replaceChildren(stepIcon(step.status));
   }
-  setText(row.label, step.status === 'pending' ? step.planTitle : step.title);
+  setText(row.label, step.title);
   setText(row.detail, step.detail || '');
   row.detail.hidden = !step.detail;
 
@@ -288,6 +292,5 @@ function updateRow(row, step) {
 
 function stepIcon(status) {
   if (status === 'running') return h('span', { class: 'spinner' });
-  if (status === 'pending') return h('span', { class: 'step__ring' });
   return icon(STATUS_ICONS[status] ?? 'dot');
 }

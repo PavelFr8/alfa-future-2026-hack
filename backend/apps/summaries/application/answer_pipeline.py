@@ -68,9 +68,6 @@ class AnswerPipeline:
         self._parser = parser
         self._agent = agent
 
-    def plan(self) -> list[dict]:
-        return [{"id": step_id, "title": title} for step_id, title in self._agent.answer_steps]
-
     def run(self, run: Run, progress: RunProgress) -> dict:
         summary = run.summary
         question = run.messages.get(author=Message.Author.USER)

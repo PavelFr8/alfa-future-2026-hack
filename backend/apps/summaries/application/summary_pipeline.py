@@ -44,19 +44,6 @@ class SummaryPipeline:
         self._agent = agent
         self._executor = executor
 
-    def plan(self) -> list[dict]:
-        """Шаги, которые фронт показывает заранее, чтобы было видно, сколько осталось."""
-        steps = [
-            ("profile", "Профиль компании"),
-            ("topics", "Темы"),
-            ("news", "Новости"),
-            ("events", "Значимые события"),
-            ("reading", "Тексты статей"),
-            *self._agent.summary_steps,
-            ("check", "Проверка источников"),
-        ]
-        return [{"id": step_id, "title": title} for step_id, title in steps]
-
     def run(self, run: Run, progress: RunProgress) -> dict:
         started = time.monotonic()
         summary = run.summary

@@ -167,10 +167,11 @@ export function timelineChart({ days, values, lanes, label, describeDay, partial
     geometry.pointer.setAttribute('visibility', 'visible');
     tooltip.replaceChildren(describeDay(current));
     tooltip.hidden = false;
-    // Подсказка встаёт сбоку от перекрестия, чтобы не закрывать сам день.
+    // Подсказка встаёт сбоку от перекрестия, чтобы не закрывать сам день, и не выходит
+    // за края графика — на узком телефоне ей может не хватить места сбоку.
     const onRight = x(current) < geometry.width / 2;
     const left = onRight ? x(current) + TOOLTIP_GAP : x(current) - TOOLTIP_GAP - tooltip.offsetWidth;
-    tooltip.style.left = `${Math.max(0, left)}px`;
+    tooltip.style.left = `${Math.max(0, Math.min(left, geometry.width - tooltip.offsetWidth))}px`;
   }
 
   function hide() {

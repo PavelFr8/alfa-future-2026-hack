@@ -11,7 +11,16 @@ class Command(BaseCommand):
         "из источников. Клиенты и компании остаются."
     )
 
+    def add_arguments(self, parser):
+        parser.add_argument("--yes", action="store_true", help="не спрашивать подтверждение")
+
     def handle(self, *args, **options):
+        # Удаление не отменить, поэтому без --yes команда переспрашивает.
+        if not options["yes"]:
+            answer = input("Удалить все сводки и скачанные новости? [y/N] ")
+            if answer.strip().lower() not in ("y", "yes", "д", "да"):
+                self.stdout.write("Ничего не удалено.")
+                return
         with transaction.atomic():
             _, summaries = Summary.objects.all().delete()
             _, articles = Article.objects.all().delete()

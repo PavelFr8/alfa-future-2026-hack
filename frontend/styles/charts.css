@@ -297,7 +297,7 @@
   top: 6px;
   z-index: 2;
   width: max-content;
-  max-width: 270px;
+  max-width: min(270px, 100%);
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius);

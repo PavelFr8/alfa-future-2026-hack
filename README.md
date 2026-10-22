@@ -75,7 +75,7 @@ Nginx отдаёт фронт из `frontend/` и статику админки 
 ```bash
 # в .env: NEWS_WARMUP_ENABLED=false — иначе worker сразу прогреет кэш заново
 docker compose up -d
-docker compose exec backend python manage.py reset_demo
+docker compose exec backend python manage.py reset_demo --yes
 ```
 
 | Ручка | Что делает |

@@ -20,7 +20,7 @@ export function periodDays(result) {
 }
 
 export function coverageSection(result) {
-  const { coverage } = result;
+  const coverage = result.coverage?.by_day.length ? result.coverage : null;
   const section = h('section', { class: 'report__section coverage', 'aria-labelledby': 'report-coverage' },
     h('h2', { id: 'report-coverage', class: 'report__section-title' }, 'Новостной фон'),
     figures(result),

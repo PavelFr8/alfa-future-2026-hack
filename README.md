@@ -1,9 +1,10 @@
 # Новостная аналитика
 
-Каркас системы анализа новостей для кейса Альфа-Банка. Сейчас запускаются Django
-через ASGI, PostgreSQL и Nginx. Есть `/health/`, стандартная админка Django,
-профили компаний и парсер новостей с API (см. «Парсер новостей»).
-Frontend и логики агента пока нет.
+Сервис новостной аналитики для кейса Альфа-Банка: клиент входит, получает сводку новостей
+по своей компании и роли — с рисками, возможностями и источником для каждого вывода — и видит
+по шагам, как агент её готовит. Django через ASGI, PostgreSQL, Nginx и фронт без сборки.
+Пока работает черновой агент без ИИ; настоящий подключается по контракту из
+`backend/apps/summaries/README.md`.
 
 ## Запуск в Docker
 
@@ -16,8 +17,8 @@ docker compose up --build -d --wait
 curl --fail http://localhost:8080/health/
 ```
 
-Ответ: `{"status": "ok"}`. Админка: http://localhost:8080/admin/.
-Корневой маршрут `/` пока возвращает 404 — интерфейса ещё нет.
+Ответ: `{"status": "ok"}`. Лендинг команды: http://localhost:8080/, модуль «Анализ бизнеса»:
+http://localhost:8080/app/, админка: http://localhost:8080/admin/.
 
 ```bash
 docker compose exec backend python manage.py createsuperuser
@@ -39,8 +40,61 @@ docker compose run --rm migrate
 docker compose up -d --wait
 ```
 
-Nginx получает статику из отдельного build stage того же backend.
+Nginx отдаёт лендинг команды из `landing/dist/` с корня, модуль «Анализ бизнеса» из
+`frontend/` по `/app/` и статику админки из отдельного build stage backend,
+а `/api/`, `/admin/` и `/health/` проксирует в Django.
 `/health/` проверяет доступность ASGI-приложения, без запроса к БД и LLM.
+
+## Анализ бизнеса: вход, сводки, вопросы
+
+С корня открывается лендинг команды (`landing/`, готовая сборка React): команда → выбор
+формата → макет приложения или сайта Альфы. Кнопка «Анализ бизнеса» в макете ведёт в наш
+модуль по адресу `/app/`.
+
+1. Клиент входит. Компанию и роль сервер берёт из его учётки (`ClientAccount`): в банке эту
+   связку знает его система входа. Как бы клиент ни вошёл — по паролю, cookie-сессии или
+   краткоживущему токену `POST /api/v1/auth/token/` для приложения и iframe, — сводка
+   готовится для его компании.
+2. На главной — компания, роль и темы, которые отслеживаются, с объяснением, почему каждая выбрана.
+3. «Получить сводку» запускает работу агента. Её шаги приходят стримом: профиль, темы, поиск
+   новостей с живыми цифрами, отбор событий, чтение статей, оценка влияния, проверка ссылок.
+4. Сводка: главное, новостной фон в цифрах и графиках, риски и возможности, что сделать,
+   ключевые события и источники.
+   Каждый вывод ссылается на статьи, утверждения без источника проверка выбрасывает.
+5. Справа — вопросы по сводке, ответ тоже готовится с видимыми шагами.
+
+Демо-клиенты — пять компаний из датасета под разными логинами с общим паролем из
+`DEMO_CLIENT_PASSWORD` (задайте его в `.env` сами). Их создаёт `manage.py create_demo_clients`,
+в Compose — сервис `migrate`. Попыток входа — не больше 10 в минуту с одного адреса.
+
+| Логин | Компания | Роль |
+|---|---|---|
+| `fashion` | Сеть магазинов одежды (U_1595) | Финансовый директор |
+| `pharma` | Фармацевтическое производство (U_257705) | Генеральный директор |
+| `gold` | Золотодобывающая компания (U_137377) | Директор по закупкам |
+| `bakery` | Хлебозавод (U_75026) | Главный бухгалтер |
+| `machinery` | Завод горного оборудования (U_213930) | Главный инженер |
+
+Перед показом стоит очистить кэш, чтобы новости искались вживую, со счётчиками статей
+и изданий, а не брались из кэша. Команда удаляет сводки и скачанные статьи, а клиенты и
+компании остаются:
+
+```bash
+# в .env: NEWS_WARMUP_ENABLED=false — иначе worker сразу прогреет кэш заново
+docker compose up -d
+docker compose exec backend python manage.py reset_demo --yes
+```
+
+| Ручка | Что делает |
+|---|---|
+| `GET /api/v1/auth/session/` | кто вошёл; ставит cookie `csrftoken` |
+| `POST /api/v1/auth/login/`, `POST /api/v1/auth/logout/` | вход и выход (нужен заголовок `X-CSRFToken`) |
+| `POST /api/v1/auth/token/` | токен на час для `Authorization: Bearer` |
+| `GET /api/v1/auth/demo-accounts/` | демо-клиенты для экрана входа, если `DEMO_ACCOUNTS_VISIBLE=true` |
+| `GET /api/v1/me/`, `GET /api/v1/me/topics/` | профиль клиента и темы компании |
+| `/api/v1/summaries/…`, `/api/v1/runs/…` | сводки, стрим шагов и вопросы — см. `backend/apps/summaries/README.md` |
+
+Устройство фронта — в `frontend/README.md`.
 
 ## Парсер новостей
 
@@ -91,8 +145,10 @@ docker compose up --build -d --wait
 docker compose exec backend python manage.py createsuperuser
 ```
 
-Swagger: http://localhost:8080/api/docs/ → Authorize → `basicAuth` с логином и паролем
-суперпользователя. Все ручки, кроме документации, требуют входа.
+Swagger: http://localhost:8080/api/docs/ — только для сотрудников. Без входа документация
+отвечает 401, клиентам банка — 403. Чтобы пробовать ручки, сначала войдите в
+http://localhost:8080/admin/ суперпользователем: Swagger ходит в API с этой сессией.
+Все ручки, кроме входа, требуют авторизации.
 
 | Ручка | Что делает |
 |---|---|
@@ -105,10 +161,8 @@ Swagger: http://localhost:8080/api/docs/ → Authorize → `basicAuth` с лог
 | `POST /api/v1/news/warmup/` | прогреть кэш (только для администратора) |
 | `GET /api/v1/news/status/` | состояние: какой источник работает, свежесть кэша, очередь текстов (только для администратора) |
 
-```bash
-curl -u admin:пароль -H "Content-Type: application/json" -H "X-Caller: agent" \
-  -d '{"company_id": "U_1465", "limit": 10}' http://localhost:8080/api/v1/news/search/
-```
+Basic-аутентификацию API не принимает: через неё пароль можно было бы подбирать мимо
+лимита на вход.
 
 Первый запрос по компании загружает её темы, повторный в течение часа отвечает из кэша
 (`topics[].from_cache: true`). Агент живёт в том же проекте и может звать парсер без HTTP:
@@ -132,6 +186,14 @@ result = get_parser().search.search(SearchQuery(company_id="U_1465", caller="age
 | `NEWS_TIMEZONE` | `Europe/Moscow` | по какому времени считаются дни в фильтре дат |
 | `NEWS_RETENTION_DAYS` | `90` | сколько дней хранить статьи |
 | `DATA_DIR` | `data` в корне репозитория | где лежит `raw/` с CSV кейса |
+| `DEMO_CLIENT_PASSWORD` | пусто | общий пароль демо-клиентов; пусто — их не создаём |
+| `DEMO_ACCOUNTS_VISIBLE` | `false` (в `.env.example` — `true`) | список демо-клиентов на экране входа |
+| `ACCOUNTS_TOKEN_TTL_MINUTES` | `60` | сколько живёт токен из `/api/v1/auth/token/` |
+| `LOGIN_RATE` | `10/min` | попыток входа в минуту с одного адреса |
+| `SUMMARY_RATE` | `30/hour` | сводок в час на клиента |
+| `QUESTION_RATE` | `120/hour` | вопросов в час на клиента |
+| `STREAM_RATE` | `300/hour` | переподключений к стриму шагов в час на клиента |
+| `DJANGO_SECURE_COOKIES` | `false` | `true` за HTTPS: cookie сессии и CSRF только по HTTPS |
 
 ## Структура
 
@@ -139,10 +201,14 @@ result = get_parser().search.search(SearchQuery(company_id="U_1465", caller="age
 backend/
   config/          настройки, URL и ASGI
   apps/
+    accounts/      клиенты: вход, токены, профиль, демо-клиенты
     companies/     компании из CSV кейса: профили, контрагенты, API
     news/          парсер новостей: темы, источники, кэш, поиск, worker, API
+    summaries/     сводки: работа агента по шагам, стрим, проверка ссылок, вопросы
   agent/           будущий AI-компонент: prompts, schemas, tools, evals
   manage.py
+frontend/          модуль «Анализ бизнеса» (/app/) без сборки: вход, главная, сводка, вопросы
+landing/          лендинг команды (/): исходники React и готовая сборка dist/
 data/
   raw/             локальные исходные CSV и документы
   processed/       обработанные данные
@@ -208,8 +274,10 @@ python manage.py createsuperuser
 uvicorn config.asgi:application --reload --host 127.0.0.1 --port 8000
 ```
 
-Адрес: http://127.0.0.1:8000/health/. Uvicorn напрямую не отдаёт статику админки;
-для полноценной админки используйте Compose. Чтобы работать локально с PostgreSQL,
+Адреса: http://127.0.0.1:8000/ — лендинг, http://127.0.0.1:8000/app/ — модуль «Анализ
+бизнеса». С `DJANGO_DEBUG=true` Django сам отдаёт фронт и статику
+админки. Запускайте через uvicorn, а не `runserver`: `runserver` не умеет стримить шаги
+агента, и они придут пачкой в конце. Чтобы работать локально с PostgreSQL,
 уберите `DATABASE_ENGINE=sqlite` и укажите доступный `POSTGRES_HOST` в окружении.
 Django сам файл `.env` не загружает — это делает Compose или shell перед запуском.
 
@@ -228,6 +296,7 @@ docker compose config --quiet
 python -m pip install -r requirements-dev.txt
 pytest
 pytest --cov=apps --cov-report=term-missing --cov-fail-under=80   # так их запускает CI
+node --test frontend/tests/*.test.mjs                              # тесты фронта, Node 20+
 ```
 
 Тесты запускаются из корня репозитория и не требуют `.env` и PostgreSQL:
@@ -237,7 +306,7 @@ pytest --cov=apps --cov-report=term-missing --cov-fail-under=80   # так их 
 `.gitattributes` держит LF во всех текстовых файлах, в том числе на Windows
 с `core.autocrlf=true`: с CRLF `entrypoint.sh` не запускается в контейнере.
 
-В CI два job: `tests` запускает pytest, `smoke` — ruff, сборку и запуск Compose, проверку
-`/health/` и входа в админку.
+В CI три job: `tests` запускает pytest, `frontend` — тесты фронта, `smoke` — ruff, сборку
+и запуск Compose, проверку `/health/`, фронта, входа в админку и того, что Swagger закрыт.
 Запуск Compose проверен: образы собираются, миграции PostgreSQL завершаются успешно,
 backend проходит healthcheck; через Nginx доступны `/health/`, вход в админку и её статика.

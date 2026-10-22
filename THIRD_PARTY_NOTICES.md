@@ -14,18 +14,16 @@
 | psycopg, psycopg-binary | LGPL-3.0-only | драйвер PostgreSQL |
 | httpx, httpcore | BSD-3-Clause | HTTP-клиент парсера |
 | feedparser | BSD-2-Clause | разбор RSS |
-| googlenewsdecoder | MIT | оригинальные ссылки из Google News |
 | trafilatura, courlan, htmldate | Apache-2.0 | извлечение текста статьи |
 | justext | BSD-2-Clause | извлечение текста (зависимость trafilatura) |
 | lxml, lxml-html-clean | BSD-3-Clause | разбор HTML |
-| selectolax | MIT | разбор HTML (зависимость googlenewsdecoder) |
 | dateparser | BSD-3-Clause | даты (зависимость htmldate) |
 | regex | Apache-2.0 AND CNRI-Python | зависимость dateparser |
 | tld | MPL-1.1 OR GPL-2.0-only OR LGPL-2.1-or-later | разбор доменов (используется на условиях MPL-1.1) |
 | certifi | MPL-2.0 | корневые сертификаты |
 | python-dateutil | Apache-2.0 OR BSD-3-Clause | даты |
 | asgiref, sqlparse, click, idna, babel, uritemplate | BSD-3-Clause (uritemplate: BSD-3-Clause OR Apache-2.0) | зависимости Django, DRF, uvicorn и httpx |
-| h11, h2, hpack, hyperframe, anyio, socksio, charset-normalizer, urllib3, tzlocal, pytz, six, attrs, jsonschema, jsonschema-specifications, referencing, rpds-py, pyyaml, inflection | MIT | транзитивные зависимости |
+| h11, anyio, charset-normalizer, urllib3, tzlocal, pytz, six, attrs, jsonschema, jsonschema-specifications, referencing, rpds-py, pyyaml, inflection | MIT | транзитивные зависимости |
 | typing_extensions, feedparser-sgmllib | PSF-2.0 | транзитивные зависимости |
 
 ## Инструменты разработки
@@ -52,7 +50,7 @@
 | Источник | Как используется |
 |---|---|
 | Данные кейса (Альфа-Банк, Changellenge): `df_Uid_data_hack.csv`, `df_Uid_payment_hack.csv` | обезличенные компании и платежи; в репозиторий не входят, загружаются локально в `data/raw/` |
-| Google News RSS (`news.google.com/rss/search`) | поиск заголовков и ссылок по ключевым словам и датам; статьи открываются на сайтах изданий |
+| Яндекс Новости (`dzen.ru/news/search`) | поиск заголовков, анонсов и ссылок по ключевым словам; статьи открываются на сайтах изданий |
 | RSS-ленты: Интерфакс, ТАСС, РБК, Коммерсантъ, Ведомости, РИА Новости, Лента.ру, Банк России, Банки.ру | запасной источник заголовков и ссылок |
 | Сайты изданий | загрузка текста статей для анализа; тексты принадлежат издателям и не публикуются повторно |
 

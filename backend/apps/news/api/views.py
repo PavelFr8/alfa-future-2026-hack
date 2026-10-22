@@ -121,7 +121,7 @@ class CompanyTopicsView(APIView):
 
 
 class WarmupView(APIView):
-    """Запускает прогрев кэша в фоне. Ходит в Google, поэтому только для администраторов."""
+    """Прогрев кэша в фоне. Ходит во внешние источники, поэтому только для администраторов."""
 
     permission_classes = [IsAdminUser]
 

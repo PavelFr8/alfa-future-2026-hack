@@ -25,7 +25,7 @@ jobs:
       - run: python -m pip install ruff==0.17.1
       - run: ruff check backend && ruff format --check backend
       - run: cp .env.example .env
-      # В CI не ходим в Google: прогрев кэша выключен.
+      # В CI не ходим во внешние источники новостей: прогрев кэша выключен.
       - run: echo "NEWS_WARMUP_ENABLED=false" >> .env
       - run: docker compose config --quiet
       - run: docker compose up --build -d --wait --wait-timeout 180

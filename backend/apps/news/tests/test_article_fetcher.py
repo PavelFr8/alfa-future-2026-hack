@@ -4,9 +4,8 @@ import httpx
 import pytest
 
 from apps.news.application.ports import FetchError
-from apps.news.infrastructure.article_fetcher import GoogleNewsArticleFetcher, check_public_url
+from apps.news.infrastructure.article_fetcher import ArticleDownloader, check_public_url
 
-GOOGLE_LINK = "https://news.google.com/rss/articles/CBMiSampleAAA?oc=5"
 ORIGINAL_URL = "https://www.interfax.ru/business/1"
 PAGE = "<html><body><article><p>Текст статьи о ставке.</p></article></body></html>"
 
@@ -28,33 +27,26 @@ def html_response(body: str = PAGE) -> httpx.Response:
     return httpx.Response(200, text=body, headers={"content-type": "text/html; charset=utf-8"})
 
 
-def make_fetcher(handler, decoded_url: str = ORIGINAL_URL) -> GoogleNewsArticleFetcher:
-    return GoogleNewsArticleFetcher(
+def make_fetcher(handler) -> ArticleDownloader:
+    return ArticleDownloader(
         httpx.Client(transport=httpx.MockTransport(handler)),
-        decode=lambda link: {"success": True, "decoded_url": decoded_url},
         extract=lambda html: "Текст статьи о ставке." if b"<article>" in html else None,
         resolve=fake_resolve,
     )
 
 
-def test_fetch_decodes_google_link_and_extracts_text():
+def test_fetch_downloads_page_and_extracts_text():
     requested = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requested.append(str(request.url))
         return html_response()
 
-    article = make_fetcher(handler).fetch(GOOGLE_LINK)
+    article = make_fetcher(handler).fetch(ORIGINAL_URL)
 
     assert requested == [ORIGINAL_URL]
     assert article.url == ORIGINAL_URL
     assert article.text == "Текст статьи о ставке."
-
-
-def test_fetch_uses_ordinary_links_as_is():
-    article = make_fetcher(lambda request: html_response()).fetch("https://www.rbc.ru/news/2")
-
-    assert article.url == "https://www.rbc.ru/news/2"
 
 
 def test_fetch_follows_redirects_and_returns_final_address():
@@ -63,21 +55,21 @@ def test_fetch_follows_redirects_and_returns_final_address():
             return httpx.Response(301, headers={"location": "/business/1/amp"})
         return html_response()
 
-    article = make_fetcher(handler).fetch(GOOGLE_LINK)
+    article = make_fetcher(handler).fetch(ORIGINAL_URL)
 
     assert article.url == "https://www.interfax.ru/business/1/amp"
     assert article.text
 
 
 def test_fetch_keeps_link_when_page_is_unavailable():
-    article = make_fetcher(lambda request: httpx.Response(403)).fetch(GOOGLE_LINK)
+    article = make_fetcher(lambda request: httpx.Response(403)).fetch(ORIGINAL_URL)
 
     assert article.url == ORIGINAL_URL
     assert article.text is None
 
 
 def test_redirect_without_location_counts_as_unavailable_page():
-    article = make_fetcher(lambda request: httpx.Response(302)).fetch(GOOGLE_LINK)
+    article = make_fetcher(lambda request: httpx.Response(302)).fetch(ORIGINAL_URL)
 
     assert article.url == ORIGINAL_URL
     assert article.text is None
@@ -86,20 +78,9 @@ def test_redirect_without_location_counts_as_unavailable_page():
 def test_fetch_ignores_pages_that_are_not_html():
     pdf = httpx.Response(200, content=b"%PDF", headers={"content-type": "application/pdf"})
 
-    article = make_fetcher(lambda request: pdf).fetch(GOOGLE_LINK)
+    article = make_fetcher(lambda request: pdf).fetch(ORIGINAL_URL)
 
     assert article.text is None
-
-
-def test_fetch_fails_when_google_link_cannot_be_decoded():
-    fetcher = GoogleNewsArticleFetcher(
-        httpx.Client(transport=httpx.MockTransport(lambda request: html_response())),
-        decode=lambda link: {"success": False, "message": "rate limited"},
-        resolve=fake_resolve,
-    )
-
-    with pytest.raises(FetchError, match="rate limited"):
-        fetcher.fetch(GOOGLE_LINK)
 
 
 def test_network_errors_become_fetch_errors():
@@ -107,7 +88,7 @@ def test_network_errors_become_fetch_errors():
         raise httpx.ConnectTimeout("timed out", request=request)
 
     with pytest.raises(FetchError, match="timed out"):
-        make_fetcher(handler).fetch(GOOGLE_LINK)
+        make_fetcher(handler).fetch(ORIGINAL_URL)
 
 
 def test_fetch_refuses_redirect_into_internal_network():
@@ -115,7 +96,15 @@ def test_fetch_refuses_redirect_into_internal_network():
         return httpx.Response(302, headers={"location": "http://evil.example/"})
 
     with pytest.raises(FetchError, match="Внутренний адрес"):
-        make_fetcher(handler).fetch(GOOGLE_LINK)
+        make_fetcher(handler).fetch(ORIGINAL_URL)
+
+
+def test_fetch_gives_up_after_too_many_redirects():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": "/again"})
+
+    with pytest.raises(FetchError, match="Слишком много редиректов"):
+        make_fetcher(handler).fetch(ORIGINAL_URL)
 
 
 @pytest.mark.parametrize(

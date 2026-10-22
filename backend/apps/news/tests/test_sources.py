@@ -109,16 +109,16 @@ class UnreachableSource:
 
     def search(self, query: str, date_from: date, date_to: date) -> list:
         self.calls += 1
-        raise SourceError("Google News не ответил")
+        raise SourceError("Яндекс Новости не ответили")
 
 
 def test_fallback_prefers_primary_source_when_it_works():
     primary, backup = FakeNewsSource(), FakeNewsSource()
-    primary.articles["ставка"] = [raw_article("Новость из Google News")]
+    primary.articles["ставка"] = [raw_article("Новость из Яндекс Новостей")]
 
     articles = FallbackSource(primary, backup).search("ставка", *MONTH)
 
-    assert [article.title for article in articles] == ["Новость из Google News"]
+    assert [article.title for article in articles] == ["Новость из Яндекс Новостей"]
     assert backup.calls == []
 
 

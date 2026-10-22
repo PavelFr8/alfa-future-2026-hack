@@ -120,7 +120,6 @@ NEWS = {
     "TOPIC_TTL_MINUTES": int(os.environ.get("NEWS_TOPIC_TTL_MINUTES", "60")),
     "WINDOW_DAYS": int(os.environ.get("NEWS_WINDOW_DAYS", "30")),
     "SEARCH_BUDGET_SECONDS": float(os.environ.get("NEWS_SEARCH_BUDGET_SECONDS", "8")),
-    "SOURCE_WINDOW_DAYS": int(os.environ.get("NEWS_SOURCE_WINDOW_DAYS", "10")),
     "HTTP_TIMEOUT_SECONDS": float(os.environ.get("NEWS_HTTP_TIMEOUT_SECONDS", "15")),
     "ENRICH_TOP_N": int(os.environ.get("NEWS_ENRICH_TOP_N", "10")),
     "WARMUP_ENABLED": os.environ.get("NEWS_WARMUP_ENABLED", "false").lower() == "true",

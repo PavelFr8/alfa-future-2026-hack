@@ -17,7 +17,7 @@ from .ports import Clock, NewsSource, SourceError
 
 logger = logging.getLogger(__name__)
 
-# Повторную загрузку начинаем на день раньше: Google иногда добавляет статьи задним числом.
+# Повторную загрузку начинаем на день раньше: источники иногда добавляют статьи задним числом.
 RELOAD_OVERLAP = timedelta(days=1)
 
 

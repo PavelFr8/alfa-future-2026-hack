@@ -8,7 +8,6 @@ dependencies = [
     "djangorestframework==3.18.3",
     "drf-spectacular==0.30.0",
     "feedparser==6.0.14",
-    "googlenewsdecoder==0.2.2",
     "httpx==0.28.1",
     "psycopg[binary]==3.3.6",
     "trafilatura==2.3.1",

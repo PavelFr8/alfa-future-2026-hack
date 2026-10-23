@@ -35,6 +35,10 @@ services:
 
   backend:
     <<: *backend
+    environment:
+      ANALYSIS_REPORTS_DIR: /app/reports
+    volumes:
+      - analysis_reports:/app/reports
     command: ["sh", "-c", "exec uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers $${WEB_CONCURRENCY:-1} --no-proxy-headers"]
     depends_on:
       migrate:
@@ -80,3 +84,4 @@ services:
 
 volumes:
   postgres_data:
+  analysis_reports:

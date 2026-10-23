@@ -18,7 +18,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [("1.0", True), ("0.0", False), ("", False), (None, False), ("мусор", False)],
+    [("1.0", True), ("0.0", False), ("", None), (None, None)],
 )
 def test_parse_flag(value, expected):
     assert parse_flag(value) is expected
@@ -31,7 +31,6 @@ def test_parse_flag(value, expected):
         ("136493.0", 136_493),
         ("", None),
         (" ", None),
-        ("x", None),
     ],
 )
 def test_parse_amount(value, expected):
@@ -68,13 +67,13 @@ def test_top_counterparties_keeps_largest_suppliers_and_customers():
     suppliers_of_u1 = [
         (link.counterparty_id, link.amount)
         for link in links
-        if link.company_id == "U_1" and link.role is CounterpartyRole.SUPPLIER
+        if link.company_id == "U_1" and link.role is CounterpartyRole.PAYEE
     ]
     assert suppliers_of_u1 == [("U_4", 9_000_000), ("U_999", 7_000_000), ("U_2", 5_000_000)]
     customers_of_u1 = [
         link.counterparty_id
         for link in links
-        if link.company_id == "U_1" and link.role is CounterpartyRole.CUSTOMER
+        if link.company_id == "U_1" and link.role is CounterpartyRole.PAYER
     ]
     assert customers_of_u1 == ["U_5"]
 
@@ -86,7 +85,7 @@ def test_top_counterparties_skips_self_payments_and_broken_amounts():
     customers_of_u4 = [
         (link.counterparty_id, link.amount, link.payments)
         for link in links
-        if link.company_id == "U_4" and link.role is CounterpartyRole.CUSTOMER
+        if link.company_id == "U_4" and link.role is CounterpartyRole.PAYER
     ]
     assert customers_of_u4 == [("U_1", 9_000_000, 20)]
 
@@ -99,7 +98,7 @@ def test_top_counterparties_keeps_one_link_per_counterparty():
 
     links = top_counterparties(rows, {"U_1"}, top_n=3)
 
-    assert [(link.counterparty_id, link.amount) for link in links] == [("U_2", 30)]
+    assert [(link.counterparty_id, link.amount) for link in links] == [("U_2", 40)]
 
 
 def test_ids_shared_by_different_companies_are_dropped():
@@ -114,3 +113,18 @@ def test_ids_shared_by_different_companies_are_dropped():
 
     assert [company.id for company in companies] == ["U_1"]
     assert ambiguous == {"U_2"}
+
+
+@pytest.mark.parametrize("value", ["bad", "nan", "inf", "-1", "1.5"])
+def test_invalid_amount_is_explicit(value):
+    with pytest.raises(ValueError):
+        parse_amount(value)
+
+
+def test_placeholder_and_large_integer_are_lossless():
+    assert (
+        next(parse_companies([{"SYNTHETIC_U": "U_1", "REVENUE_COMPANY": "1000"}])).revenue is None
+    )
+    assert parse_amount("9007199254740993") == 9007199254740993
+    with pytest.raises(ValueError):
+        parse_flag("bad")

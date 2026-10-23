@@ -34,7 +34,7 @@ def topics_of(profile: CompanyProfile) -> dict:
 
 
 def link(company_id: str, okved_code: str, amount: int) -> CounterpartyLink:
-    return CounterpartyLink(company_id, CounterpartyRole.SUPPLIER, amount, okved_code, "")
+    return CounterpartyLink(company_id, CounterpartyRole.PAYEE, amount, okved_code, "")
 
 
 def test_industry_topic_prefers_okved_group_over_division():
@@ -114,7 +114,7 @@ def test_counterparty_industries_are_added_once_and_skip_own_industry():
 
     topics = topics_of(profile)
 
-    assert topics["industry:trucking"].matched_by == ("контрагент U_4 (supplier), ОКВЭД 49.41.2",)
+    assert topics["industry:trucking"].matched_by == ("контрагент U_4 (payee), ОКВЭД 49.41.2",)
     assert "industry:construction" in topics
     assert "industry:it" not in topics
 
@@ -159,3 +159,20 @@ def test_topic_by_id_knows_macro_and_industry_topics():
 )
 def test_describe_reason_explains_dataset_codes_in_plain_words(reason, text):
     assert describe_reason(reason) == text
+
+
+def test_exposure_uses_full_denominator_and_ignores_unprofiled_bucket():
+    def profile(share):
+        return make_profile(
+            snapshot_id="s1",
+            sector_exposure=(
+                {"direction": "out", "okved2": "41", "share": str(share)},
+                {"direction": "out", "okved2": "__UNPROFILED__", "share": str(1 - share)},
+            ),
+        )
+
+    low = topics_of(profile(0.1))
+    high = topics_of(profile(0.9))
+    assert low["industry:construction"].weight < high["industry:construction"].weight
+    assert all("UNPROFILED" not in key for key in low)
+    assert "от всего потока" in low["industry:construction"].matched_by[0]

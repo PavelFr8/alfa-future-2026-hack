@@ -5,6 +5,7 @@ import threading
 import time
 from pathlib import Path
 
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import DatabaseError, close_old_connections, connections
@@ -33,7 +34,7 @@ class Command(BaseCommand):
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
         HEARTBEAT_FILE.touch()
 
-        call_command("import_companies", if_empty=True)
+        self._import_data()
         news = get_parser()
         if news.settings.warmup_enabled:
             if once:
@@ -67,6 +68,23 @@ class Command(BaseCommand):
             self._warm_up()
         finally:
             connections.close_all()
+
+    def _import_data(self):
+        features_dir = settings.DATA_DIR / "processed" / "audit-v1"
+        if (features_dir / "manifest.json").exists():
+            call_command(
+                "import_audited_dataset",
+                raw_dir=settings.DATA_DIR / "raw",
+                features_dir=features_dir,
+            )
+        else:
+            from apps.datasets.context import active_snapshot
+
+            if active_snapshot():
+                self.stdout.write("Использую активный аудированный срез.")
+            else:
+                self.stderr.write("Витрины аудита не найдены: групповые статусы недоступны.")
+                call_command("import_companies", if_empty=True)
 
     def _warm_up(self) -> None:
         try:

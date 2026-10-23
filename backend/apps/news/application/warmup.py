@@ -43,7 +43,18 @@ def build_warmup_plan(
 
 def _top_industries(limit: int) -> list[TopicSpec]:
     # Половину мест отдаём отраслям крупного бизнеса — целевой аудитории кейса.
-    large = _industries_by_popularity(Company.objects.filter(revenue__gte=LARGE_BUSINESS_REVENUE))
+    from apps.datasets.context import active_snapshot
+    from apps.payments.models import CompanyStats
+
+    snapshot = active_snapshot()
+    candidates = Company.objects.filter(revenue__gt=LARGE_BUSINESS_REVENUE)
+    if snapshot:
+        candidates = Company.objects.filter(
+            pk__in=CompanyStats.objects.filter(
+                snapshot=snapshot, group_status="confirmed_large"
+            ).values("company_id")
+        )
+    large = _industries_by_popularity(candidates)
     chosen = {spec.id: spec for spec in large[: (limit + 1) // 2]}
     for spec in _industries_by_popularity(Company.objects.all()):
         if len(chosen) >= limit:

@@ -1,4 +1,4 @@
-name: Skeleton checks
+name: Project checks
 on: [push, pull_request]
 permissions:
   contents: read
@@ -25,6 +25,39 @@ jobs:
       # Фронт без зависимостей: тесты идут встроенным раннером Node.
       - run: node --test frontend/tests/*.test.mjs
 
+  data-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_DB: audit
+          POSTGRES_USER: audit
+          POSTGRES_PASSWORD: audit-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U audit -d audit"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_ENGINE: postgresql
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: audit
+      POSTGRES_USER: audit
+      POSTGRES_PASSWORD: audit-test-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: pytest
+
   smoke:
     runs-on: ubuntu-latest
     steps:
@@ -33,7 +66,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install ruff==0.17.1
-      - run: ruff check backend && ruff format --check backend
+      - run: ruff check backend scripts && ruff format --check backend scripts
       - run: cp .env.example .env
       # В CI не ходим во внешние источники новостей: прогрев кэша выключен.
       - run: echo "NEWS_WARMUP_ENABLED=false" >> .env
@@ -51,7 +84,11 @@ jobs:
           # Документация API закрыта: без входа — 401.
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://localhost:8080/api/docs/)" = 401
           docker compose exec -T backend python manage.py check
+          docker compose exec -T backend python manage.py makemigrations --check --dry-run
           docker compose exec -T backend python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yml
+      - run: |
+          docker compose up -d --no-deps --force-recreate --wait backend
+          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://localhost:8080/health/
       - if: always()
         run: docker compose logs --no-color
       - if: always()

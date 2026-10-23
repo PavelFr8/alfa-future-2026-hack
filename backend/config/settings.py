@@ -27,6 +27,9 @@ INSTALLED_APPS = [
     "apps.companies",
     "apps.news",
     "apps.summaries",
+    "apps.analysis",
+    "apps.datasets",
+    "apps.payments",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -166,3 +169,8 @@ NEWS = {
     "TIMEZONE": os.environ.get("NEWS_TIMEZONE", "Europe/Moscow"),
     "RETENTION_DAYS": int(os.environ.get("NEWS_RETENTION_DAYS", "90")),
 }
+
+# Named Docker volume; local runs save bundles under artifacts/reports.
+ANALYSIS_REPORTS_DIR = Path(
+    os.environ.get("ANALYSIS_REPORTS_DIR", str(BASE_DIR.parent / "artifacts" / "reports"))
+)

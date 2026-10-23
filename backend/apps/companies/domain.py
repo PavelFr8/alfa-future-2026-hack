@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 # Порог «крупного бизнеса» из условия кейса, рублей выручки в год.
@@ -7,12 +7,12 @@ LARGE_WORKFORCE = frozenset({"101-250", "Более 251"})
 
 
 def is_large_business(revenue: int | None) -> bool:
-    return revenue is not None and revenue >= LARGE_BUSINESS_REVENUE
+    return revenue is not None and revenue > LARGE_BUSINESS_REVENUE
 
 
 class CounterpartyRole(StrEnum):
-    SUPPLIER = "supplier"  # компания платит контрагенту
-    CUSTOMER = "customer"  # контрагент платит компании
+    PAYEE = "payee"  # получатель исходящих платежей
+    PAYER = "payer"  # плательщик входящих платежей
 
 
 @dataclass(frozen=True)
@@ -32,14 +32,20 @@ class CompanyProfile:
     region: str
     revenue: int | None
     workers: str
-    has_credit: bool
-    has_leasing: bool
-    has_factoring: bool
-    has_deposit: bool
-    has_salary_project: bool
-    has_foreign_trade: bool
+    has_credit: bool | None
+    has_leasing: bool | None
+    has_factoring: bool | None
+    has_deposit: bool | None
+    has_salary_project: bool | None
+    has_foreign_trade: bool | None
     trade_countries: tuple[str, ...]
     counterparties: tuple[CounterpartyLink, ...] = ()
+
+    group_id: str = ""
+    snapshot_id: str | None = None
+    group_status: str = "unknown_missing_data"
+    sector_exposure: tuple[dict, ...] = ()
+    data_quality: dict = field(default_factory=dict)
 
     @property
     def is_large(self) -> bool:

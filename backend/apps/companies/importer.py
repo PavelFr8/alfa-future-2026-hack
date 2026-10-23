@@ -5,6 +5,7 @@ import heapq
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from .domain import CounterpartyRole
@@ -25,19 +26,20 @@ class CompanyRecord:
     eco_stage: str
     okved_code: str
     okved_name: str
-    key_owner_mark: bool
+    key_owner_mark: bool | None
     workers_fns: str
     workers_spark: str
     client_type: str
-    has_rko: bool
-    has_guarantee: bool
-    has_credit: bool
-    has_leasing: bool
-    has_deposit: bool
-    has_salary_project: bool
-    has_foreign_trade: bool
+    has_rko: bool | None
+    has_guarantee: bool | None
+    has_credit: bool | None
+    has_leasing: bool | None
+    has_deposit: bool | None
+    has_salary_project: bool | None
+    has_foreign_trade: bool | None
     trade_countries: tuple[str, ...]
-    has_factoring: bool
+    has_factoring: bool | None
+    revenue_raw: int | None
     revenue: int | None
     group_id: str
     city: str
@@ -58,21 +60,28 @@ def read_csv(path: Path) -> Iterator[dict[str, str]]:
         yield from csv.DictReader(file, delimiter=";")
 
 
-def parse_flag(value: str | None) -> bool:
-    # В выгрузке флаги записаны как "1.0" / "0.0".
+def parse_flag(value: str | None) -> bool | None:
+    if value is None or not value.strip():
+        return None
     try:
-        return float(value or 0) > 0
-    except ValueError:
-        return False
+        number = Decimal(value)
+        if number not in (0, 1):
+            raise ValueError("Флаг должен быть 0 или 1.")
+        return bool(number)
+    except InvalidOperation:
+        raise ValueError("Некорректный флаг.") from None
 
 
 def parse_amount(value: str | None) -> int | None:
-    if not value or not value.strip():
+    if value is None or not value.strip():
         return None
     try:
-        return int(float(value))
-    except ValueError:
-        return None
+        number = Decimal(value)
+        if not number.is_finite() or number < 0 or number != number.to_integral_value():
+            raise ValueError("Ожидалась неотрицательная целая сумма.")
+        return int(number)
+    except InvalidOperation:
+        raise ValueError("Некорректная сумма.") from None
 
 
 def parse_countries(value: str | None) -> tuple[str, ...]:
@@ -104,6 +113,7 @@ def _company_from_row(company_id: str, row: dict[str, str]) -> CompanyRecord:
     def text(column: str) -> str:
         return (row.get(column) or "").strip()
 
+    revenue = parse_amount(row.get("REVENUE_COMPANY"))
     return CompanyRecord(
         id=company_id,
         org_type=text("ORG_TYPE"),
@@ -125,7 +135,8 @@ def _company_from_row(company_id: str, row: dict[str, str]) -> CompanyRecord:
         has_foreign_trade=parse_flag(row.get("FTS_FLAG")),
         trade_countries=parse_countries(row.get("FTS_COUNTRY_NAME")),
         has_factoring=parse_flag(row.get("FACTORING_MARK")),
-        revenue=parse_amount(row.get("REVENUE_COMPANY")),
+        revenue_raw=revenue,
+        revenue=None if revenue == 1000 else revenue,
         group_id=text("GROUP_ID"),
         city=text("CITY"),
         region=text("REGION"),
@@ -135,12 +146,14 @@ def _company_from_row(company_id: str, row: dict[str, str]) -> CompanyRecord:
 def top_counterparties(
     payments: Iterable[dict[str, str]], company_ids: set[str], top_n: int
 ) -> list[CounterpartyRecord]:
-    """Для каждой компании — top_n крупнейших поставщиков и покупателей по сумме платежей.
+    """Для каждой компании — top_n крупнейших получателей и плательщиков по сумме платежей.
 
-    Файл платежей большой (больше миллиона строк), поэтому держим в памяти только
-    кучу из top_n записей на компанию и роль.
+    Сначала суммируем все строки каждой пары в памяти, затем выбираем top_n
+    для компании и направления. Совпавшие строки сохраняют вклад в сумму.
     """
-    heaps: dict[HeapKey, list[HeapItem]] = {}
+    if top_n < 1:
+        raise ValueError("top_n должен быть положительным.")
+    pairs: dict[tuple[str, str], list[int]] = {}
     for row in payments:
         payer = (row.get("PAYER") or "").strip()
         beneficiary = (row.get("BENEFICIARY") or "").strip()
@@ -148,13 +161,20 @@ def top_counterparties(
         if not payer or not beneficiary or payer == beneficiary or not amount:
             continue
         count = parse_amount(row.get("PAY_CNT")) or 0
+        if payer not in company_ids and beneficiary not in company_ids:
+            continue
+        total = pairs.setdefault((payer, beneficiary), [0, 0])
+        total[0] += amount
+        total[1] += count
+    heaps: dict[HeapKey, list[HeapItem]] = {}
+    for (payer, beneficiary), (amount, count) in pairs.items():
         if payer in company_ids:
             _keep_largest(
-                heaps, (payer, CounterpartyRole.SUPPLIER), (amount, beneficiary, count), top_n
+                heaps, (payer, CounterpartyRole.PAYEE), (amount, beneficiary, count), top_n
             )
         if beneficiary in company_ids:
             _keep_largest(
-                heaps, (beneficiary, CounterpartyRole.CUSTOMER), (amount, payer, count), top_n
+                heaps, (beneficiary, CounterpartyRole.PAYER), (amount, payer, count), top_n
             )
 
     records = []

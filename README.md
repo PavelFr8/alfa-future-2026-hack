@@ -46,6 +46,23 @@ Nginx отдаёт лендинг команды из `landing/dist/` с кор�
 а `/api/`, `/admin/` и `/health/` проксирует в Django.
 `/health/` проверяет доступность ASGI-приложения, без запроса к БД и LLM.
 
+## Боевой запуск
+
+1. `cp .env.example .env`, затем в `.env`:
+   - `DJANGO_SECRET_KEY` — длинная случайная строка, `DJANGO_DEBUG=false`;
+   - `DJANGO_ALLOWED_HOSTS` и `DJANGO_CSRF_TRUSTED_ORIGINS` — адрес сервиса;
+   - за HTTPS-прокси — `DJANGO_SECURE_COOKIES=true`;
+   - без демо-клиентов — пустой `DEMO_CLIENT_PASSWORD` и `DEMO_ACCOUNTS_VISIBLE=false`;
+   - `LLM_API_KEY` команды; если основной шлюз недоступен, в `LLM_BASE_URL` —
+     запасной `https://api.alfahack-gateway26.ru/v1`.
+2. Данные: CSV кейса — в `data/raw/`, витрины аудита — `python scripts/run_audit.py`
+   (pandas ставится отдельно: `pip install -r scripts/audit/requirements.txt`). Worker сам
+   загрузит их при старте; без витрин профили компаний будут без платёжной статистики.
+3. `docker compose up --build -d --wait`.
+4. Сотрудники — `manage.py createsuperuser`, клиенты — `manage.py create_client` (см. ниже).
+5. Проверка: `/health/`, вход клиентом, сводка. В логе backend не должно быть строк
+   «Этап графа … не удался» — если есть, там же причина (бюджет, ответ не по схеме, шлюз).
+
 ## Анализ бизнеса: вход, сводки, вопросы
 
 С корня открывается лендинг команды (`landing/`, готовая сборка React): команда → выбор
@@ -78,6 +95,14 @@ Nginx отдаёт лендинг команды из `landing/dist/` с кор�
 | `bakery` | Хлебозавод (U_75026) | Главный бухгалтер |
 | `machinery` | Завод горного оборудования (U_213930) | Главный инженер |
 | `it` | Разработчик программного обеспечения (U_47388) | Генеральный директор |
+
+Клиента можно завести для любой компании из данных кейса и любой роли (`ceo`, `cfo`,
+`accountant`, `procurement`, `engineer`). Пароль генерируется и печатается один раз, а
+повторный запуск для того же логина выдаёт новый:
+
+```bash
+docker compose exec backend python manage.py create_client ivanov --company U_47388 --role cfo --title "Разработчик ПО" --name "Иван Иванов"
+```
 
 Перед показом стоит очистить кэш, чтобы новости искались вживую, со счётчиками статей
 и изданий, а не брались из кэша. Команда удаляет сводки и скачанные статьи, а клиенты и

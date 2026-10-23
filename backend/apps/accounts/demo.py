@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass
 
-from django.contrib.auth import get_user_model
 from django.db import transaction
 
+from .clients import save_client
 from .models import ClientAccount, Role
 
 
@@ -34,22 +34,17 @@ DEMO_CLIENTS = (
 
 def create_demo_clients(password: str) -> list[ClientAccount]:
     """Создаёт демо-клиентов или обновляет их. Пароль у всех один — его знает команда."""
-    users = get_user_model()
-    accounts = []
     with transaction.atomic():
-        for demo in DEMO_CLIENTS:
-            user, _ = users.objects.get_or_create(username=demo.login)
-            user.first_name, user.last_name = demo.first_name, demo.last_name
-            user.set_password(password)
-            user.save()
-            account, _ = ClientAccount.objects.update_or_create(
-                user=user,
-                defaults={
-                    "company_id": demo.company_id,
-                    "company_title": demo.company_title,
-                    "role": demo.role,
-                    "is_demo": True,
-                },
+        return [
+            save_client(
+                login=demo.login,
+                company_id=demo.company_id,
+                company_title=demo.company_title,
+                role=demo.role,
+                password=password,
+                first_name=demo.first_name,
+                last_name=demo.last_name,
+                is_demo=True,
             )
-            accounts.append(account)
-    return accounts
+            for demo in DEMO_CLIENTS
+        ]

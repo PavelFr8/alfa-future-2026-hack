@@ -41,10 +41,10 @@ def test_company_detail_shows_products_and_counterparties(api_client, sample_com
     assert company["products"]["credit"] is True
     assert company["products"]["salary_project"] is True
     assert company["trade_countries"] == ["ГРУЗИЯ", "АЗЕРБАЙДЖАН"]
-    largest_supplier = next(cp for cp in company["counterparties"] if cp["role"] == "supplier")
+    largest_supplier = next(cp for cp in company["counterparties"] if cp["role"] == "payee")
     assert largest_supplier == {
         "counterparty_id": "U_4",
-        "role": "supplier",
+        "role": "payee",
         "amount": 9_000_000,
         "payments": 20,
         "okved_code": "49.41.2",

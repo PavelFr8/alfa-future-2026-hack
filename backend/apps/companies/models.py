@@ -13,20 +13,21 @@ class Company(models.Model):
     eco_stage = models.CharField("ECO_MARK_LABEL", max_length=64, blank=True)
     okved_code = models.CharField("MAINOKVED_CODE", max_length=16, db_index=True)
     okved_name = models.TextField("MAINOKVED_NAME", blank=True)
-    key_owner_mark = models.BooleanField("NEGATIVEMARK", default=False)
+    key_owner_mark = models.BooleanField("NEGATIVEMARK", null=True, default=None)
     workers_fns = models.CharField("AMOUNT_WORKERS_FNS_GRADATION", max_length=32, blank=True)
     workers_spark = models.CharField("AMOUNT_WORKERS_SPARK_GRADATION", max_length=32, blank=True)
     client_type = models.CharField("CL_TYPE", max_length=32, blank=True)
-    has_rko = models.BooleanField("CL_PRODUCT_RKO_MARK", default=False)
-    has_guarantee = models.BooleanField("CL_PRODUCT_GAR_MARK", default=False)
-    has_credit = models.BooleanField("CL_PRODUCT_LOA_MARK", default=False)
-    has_leasing = models.BooleanField("CL_PRODUCT_LEA_MARK", default=False)
-    has_deposit = models.BooleanField("CL_PRODUCT_DEP_MARK", default=False)
-    has_salary_project = models.BooleanField("CL_PRODUCT_ZPP_MARK", default=False)
-    has_foreign_trade = models.BooleanField("FTS_FLAG", default=False)
+    has_rko = models.BooleanField("CL_PRODUCT_RKO_MARK", null=True, default=None)
+    has_guarantee = models.BooleanField("CL_PRODUCT_GAR_MARK", null=True, default=None)
+    has_credit = models.BooleanField("CL_PRODUCT_LOA_MARK", null=True, default=None)
+    has_leasing = models.BooleanField("CL_PRODUCT_LEA_MARK", null=True, default=None)
+    has_deposit = models.BooleanField("CL_PRODUCT_DEP_MARK", null=True, default=None)
+    has_salary_project = models.BooleanField("CL_PRODUCT_ZPP_MARK", null=True, default=None)
+    has_foreign_trade = models.BooleanField("FTS_FLAG", null=True, default=None)
     trade_countries = models.JSONField("FTS_COUNTRY_NAME", default=list, blank=True)
-    has_factoring = models.BooleanField("FACTORING_MARK", default=False)
+    has_factoring = models.BooleanField("FACTORING_MARK", null=True, default=None)
     revenue = models.BigIntegerField("REVENUE_COMPANY", null=True, blank=True, db_index=True)
+    revenue_raw = models.BigIntegerField(null=True, blank=True)
     group_id = models.CharField("GROUP_ID", max_length=64, blank=True, db_index=True)
     city = models.CharField("CITY", max_length=128, blank=True)
     region = models.CharField("REGION", max_length=128, blank=True, db_index=True)
@@ -45,7 +46,7 @@ class Company(models.Model):
 
 
 class Counterparty(models.Model):
-    """Крупный поставщик или покупатель компании по данным df_Uid_payment_hack.csv."""
+    """Крупный получатель или плательщик компании по данным df_Uid_payment_hack.csv."""
 
     company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name="counterparties")
     counterparty_id = models.CharField(max_length=32)

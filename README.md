@@ -3,7 +3,8 @@
 Каркас системы анализа новостей для кейса Альфа-Банка. Сейчас запускаются Django
 через ASGI, PostgreSQL и Nginx. Есть `/health/`, стандартная админка Django,
 профили компаний и парсер новостей с API (см. «Парсер новостей»).
-Frontend и логики агента пока нет.
+Есть первый срез мультиагентного анализа через команду `analyze_company`.
+Frontend пока нет.
 
 ## Запуск в Docker
 
@@ -56,9 +57,22 @@ uvx gdown --folder https://drive.google.com/drive/folders/1Ep8wWoEHTg5Q8kwrLx2j_
 cp /tmp/case-data/*/df_Uid_*.csv data/raw/
 ```
 
-При старте worker сам загрузит их в базу (`manage.py import_companies --if-empty`).
+При наличии только исходных CSV worker загрузит базовые профили
+(`manage.py import_companies --if-empty`). Для групповых статусов и полного контекста
+нужны также `df_Fid_Uid_link_hack.csv` и витрины аудита — см. следующий раздел.
 Без файлов всё работает, но компаний в базе нет. В выгрузке один id (`U_428697`)
 записан у 12 разных компаний — такие id импорт пропускает и пишет об этом в лог.
+
+### Аудированный контекст компаний
+
+Отчёт, notebook и расположение материалов — в [docs/audit/](docs/audit/README.md).
+
+Добавлен версионируемый импорт исходников и витрин аудита: группы, все
+наблюдения платёжной выгрузки, качество данных и отраслевые зависимости. Подготовка файлов,
+миграции и команды запуска — в [инструкции слоя данных](backend/apps/datasets/README.md).
+`GET /api/v1/companies/{id}/context/` возвращает контекст с происхождением значений.
+При активном срезе `large_only=true` выбирает участников подтверждённых крупных групп.
+Роли контрагентов в API теперь `payee/payer`, отдельно от предположений об их бизнес-роли.
 
 ### Как это работает
 
@@ -80,6 +94,40 @@ cp /tmp/case-data/*/df_Uid_*.csv data/raw/
 - Каждый поиск пишется в журнал вызовов (`ToolCall` в админке): кто, что искал
   и какие статьи получил.
 
+### Проверка групповых статусов
+
+Worker автоматически импортирует подготовленные витрины из `data/processed/audit-v1/`.
+Если доступны только исходные CSV, групповые статусы остаются неизвестными.
+Для уже запущенного проекта импорт можно выполнить вручную:
+
+```bash
+docker compose exec -T worker python manage.py import_audited_dataset --raw-dir /data/raw --features-dir /data/processed/audit-v1
+```
+
+Примеры для CSV из текущего аудита. В `--user admin` укажите своё имя пользователя;
+`curl` запросит пароль интерактивно. Нужен `jq` для компактного вывода.
+
+```bash
+# Участник подтверждённой крупной группы: true / confirmed_large.
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_67/ | jq '{id, is_large_group, group_status}'
+
+# Группа ниже порога по предоставленным участникам: false / below_threshold_on_provided_members.
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_76/ | jq '{id, is_large_group, group_status}'
+
+# Данных действительно недостаточно: null / unknown_missing_data.
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_195/ | jq '{id, is_large_group, group_status}'
+
+# Только участники подтверждённых крупных групп — count должен быть 34689.
+curl --fail --silent --show-error --user admin 'http://localhost:8080/api/v1/companies/?large_only=true&limit=3' | jq '{count, examples: [.results[] | {id, is_large_group, group_status}]}'
+
+# Подробное обоснование: версия данных, группа и показатели полноты.
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_76/context/ | jq '{id, group_status, provenance, group_stats}'
+```
+
+Эти ID и количество относятся к текущей выгрузке. На другом наборе данных ожидаемые
+значения могут измениться. Контракт трёх статусов также проверяется в
+`backend/apps/datasets/tests/test_import.py` на синтетическом наборе.
+
 ### Как потыкать
 
 ```bash
@@ -95,6 +143,7 @@ Swagger: http://localhost:8080/api/docs/ → Authorize → `basicAuth` с лог
 |---|---|
 | `GET /api/v1/companies/?large_only=true&q=…` | компании, крупные сверху |
 | `GET /api/v1/companies/{id}/` | профиль, продукты банка, крупнейшие контрагенты |
+| `GET /api/v1/companies/{id}/context/` | аудированный контекст, причины пропусков и доказательства |
 | `GET /api/v1/news/companies/{id}/topics/` | темы компании и почему они выбраны |
 | `POST /api/v1/news/search/` | новости по `company_id`, `topics` или `keywords`, с датами |
 | `GET /api/v1/news/articles/{id}/` | статья: оригинальная ссылка и текст |
@@ -135,7 +184,10 @@ backend/
   apps/
     companies/     компании из CSV кейса: профили, контрагенты, API
     news/          парсер новостей: темы, источники, кэш, поиск, worker, API
-  agent/           будущий AI-компонент: prompts, schemas, tools, evals
+    analysis/      команда запуска мультиагентного анализа
+    datasets/      версии, исходные профили, реестр ID, связи и проверки импорта
+    payments/      наблюдения платежей и аудированные витрины
+  agent/           граф агентов, LLM-клиент, prompts, schemas, tools, evals
   manage.py
 data/
   raw/             локальные исходные CSV и документы
@@ -145,7 +197,12 @@ nginx/             HTTP proxy и статика
 requirements.txt  зафиксированные runtime-зависимости
 ```
 
-AI-компонент — Python-пакет в том же проекте. Когда появится обработка заданий,
+AI-компонент — Python-пакет в том же проекте. Команда
+`python manage.py analyze_company <company_id>` создаёт JSON-отчёт: план поиска,
+факты с цитатами, влияние на компанию и проверенные рекомендации. Оркестрация использует LangChain и LangGraph. Конфигурация LLM,
+порядок запуска и ограничения описаны в [backend/agent/README.md](backend/agent/README.md).
+Аналитические материалы банка пока не подключены; отчёт явно отмечает это ограничение.
+Когда появится обработка заданий,
 worker можно запускать из backend-образа. Redis, векторная БД и MLflow
 пока не подключены. Соглашения для ML-разработчика — в `backend/agent/README.md`.
 
@@ -230,7 +287,80 @@ pytest
 `.gitattributes` держит LF во всех текстовых файлах, в том числе на Windows
 с `core.autocrlf=true`: с CRLF `entrypoint.sh` не запускается в контейнере.
 
-В CI два job: `tests` запускает pytest, `smoke` — ruff, сборку и запуск Compose, проверку
+В CI `tests` запускает pytest на SQLite, `data-postgres` запускает весь набор тестов на PostgreSQL, `smoke` — ruff, сборку и запуск Compose, проверку
 `/health/` и входа в админку.
 Запуск Compose проверен: образы собираются, миграции PostgreSQL завершаются успешно,
 backend проходит healthcheck; через Nginx доступны `/health/`, вход в админку и её статика.
+
+### Проверка платёжного контекста
+
+```bash
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_76/context/ | jq '{id, payment_activity_status, payment_stats, counterparties, unavailable_fields}'
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_67/context/ | jq '{id, payment_activity_status, payment_stats, unavailable_fields}'
+```
+
+В исходном срезе `U_76` имеет входящий объём 16 437 000 RUB, исходящий
+42 322 000 RUB и 96/32 контрагента соответственно. API показывает до трёх
+крупнейших контрагентов каждого направления, суммируя все строки пары и исключая
+самопереводы. Непрофилированные контрагенты сохраняются с пустым ОКВЭД.
+У `U_67` платежей в выборке нет (`payment_activity_status=no_observed_payments`):
+объёмы равны нулю, доли и концентрация — `null`, поскольку знаменатель равен нулю.
+Это не означает отсутствия платежей компании за пределами предоставленной выборки.
+
+`unavailable_fields` объясняет пустые значения: `no_observed_payment_volume` —
+нет объёма для расчёта доли; `concentration_unusable` — концентрация непригодна
+из-за качества данных; `source_not_provided` — значение отсутствует в источнике.
+Дата актуальности профиля и конец платёжного периода не предоставлены.
+Необязательные пустые метаданные в `company_evidence` опускаются; фактические
+неизвестные значения сохраняются как `null`. Числа из аудированных CSV в
+`payment_stats` и `group_stats` сохраняются строками без потери точности.
+
+## Проверка перед отправкой изменений
+
+```bash
+python -m pip install -r requirements-dev.txt
+ruff check backend scripts
+ruff format --check backend scripts
+pytest -q
+docker compose config --quiet
+docker compose build
+docker compose run --rm migrate
+docker compose up -d --wait
+docker compose exec -T backend python manage.py check
+docker compose exec -T backend python manage.py makemigrations --check --dry-run
+# После загрузки аудированного среза:
+docker compose exec -T backend python manage.py verify_audited_dataset
+docker compose exec -T backend python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yml
+curl --fail http://localhost:8080/health/
+git diff --check
+git status --short
+```
+
+CI запускает весь набор тестов на SQLite и PostgreSQL 17, проверяет форматирование,
+миграции, OpenAPI и старт Compose. Тесты LLM используют подменённый шлюз: доступность
+внешней модели и качество её ответов требуют отдельного запуска `analyze_company`
+с командным ключом, как описано в [инструкции агента](backend/agent/README.md).
+Пустая установка без CSV запускается, но список компаний будет пустым.
+
+Nginx обновляет адрес backend через Docker DNS, поэтому пересоздание backend
+не требует ручного reload proxy; обновление DNS может занять до 10 секунд.
+`.env`, исходные CSV, витрины и локальные отчёты исключены из Git.
+Исходные PDF/DOCX организаторов хранятся локально в `artifacts/case/`.
+Проверяйте новые файлы через `git status`: новые приложения, миграции, prompts и
+тесты должны попасть в коммит вместе с изменённым кодом.
+
+## Готовый отчёт для руководителя
+
+```bash
+python3 scripts/analyze_company.py U_76 --limit 3
+```
+
+Команда создаёт на компьютере папку `artifacts/reports/U_76_<run_id>/`.
+Откройте **`final_report.html`**: это оформленный отчёт с оглавлением, резюме,
+таблицами показателей, интерпретацией новостей, действиями, фактчеком и источниками.
+Рядом сохраняются Markdown, полный JSON, проверки фактов, источники, расход токенов,
+журнал этапов, manifest с хешами и ZIP всего комплекта.
+
+Финальный текст пишет отдельный агент; другой агент проверяет его обоснованность.
+Публикация существующего анализа не требует заново собирать новости или оплачивать
+полный цикл — см. [инструкцию публикации](backend/agent/README.md#оформить-существующий-анализ-без-повторного-исследования).

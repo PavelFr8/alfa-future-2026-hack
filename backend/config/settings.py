@@ -25,6 +25,9 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "apps.companies",
     "apps.news",
+    "apps.analysis",
+    "apps.datasets",
+    "apps.payments",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -104,6 +107,10 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        "httpx": {"level": "WARNING"},
+        "httpcore": {"level": "WARNING"},
+    },
 }
 
 # Исходные CSV кейса лежат в data/raw (см. data/README.md).
@@ -118,3 +125,8 @@ NEWS = {
     "ENRICH_TOP_N": int(os.environ.get("NEWS_ENRICH_TOP_N", "10")),
     "WARMUP_ENABLED": os.environ.get("NEWS_WARMUP_ENABLED", "false").lower() == "true",
 }
+
+# Named Docker volume; local runs save bundles under artifacts/reports.
+ANALYSIS_REPORTS_DIR = Path(
+    os.environ.get("ANALYSIS_REPORTS_DIR", str(BASE_DIR.parent / "artifacts" / "reports"))
+)

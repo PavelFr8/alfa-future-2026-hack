@@ -17,7 +17,8 @@ from .fakes import NOW, InlineExecutor, raw_article
 
 COMPANY_FIXTURES = Path(__file__).parents[2] / "companies" / "tests" / "fixtures"
 
-pytestmark = pytest.mark.django_db
+# Worker сам закрывает старые соединения: тесту нужен настоящий жизненный цикл транзакций.
+pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture

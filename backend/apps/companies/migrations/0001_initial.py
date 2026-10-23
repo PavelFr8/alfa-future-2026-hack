@@ -3,8 +3,6 @@
 import django.db.models.deletion
 from django.db import migrations, models
 
-import apps.companies.domain
-
 
 class Migration(migrations.Migration):
     initial = True
@@ -132,12 +130,12 @@ class Migration(migrations.Migration):
                     models.CharField(
                         choices=[
                             (
-                                apps.companies.domain.CounterpartyRole["SUPPLIER"],
-                                apps.companies.domain.CounterpartyRole["SUPPLIER"],
+                                "supplier",
+                                "supplier",
                             ),
                             (
-                                apps.companies.domain.CounterpartyRole["CUSTOMER"],
-                                apps.companies.domain.CounterpartyRole["CUSTOMER"],
+                                "customer",
+                                "customer",
                             ),
                         ],
                         max_length=16,

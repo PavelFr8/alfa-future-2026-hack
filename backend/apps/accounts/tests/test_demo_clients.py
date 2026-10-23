@@ -20,6 +20,7 @@ def test_demo_clients_cover_every_role_with_one_password():
         "gold",
         "bakery",
         "machinery",
+        "it",
     ]
     assert {account.role for account in accounts} == set(Role)
     assert all(account.is_demo for account in accounts)
@@ -30,7 +31,7 @@ def test_creating_demo_clients_again_updates_them():
     create_demo_clients("first-password-1")
     create_demo_clients("second-password-2")
 
-    assert ClientAccount.objects.count() == 5
+    assert ClientAccount.objects.count() == 6
     assert authenticate(username="bakery", password="second-password-2") is not None
 
 

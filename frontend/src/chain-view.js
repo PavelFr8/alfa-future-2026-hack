@@ -285,7 +285,7 @@ function updateRow(row, step) {
     row.itemsCount = items.length;
     row.items.replaceChildren(...items.map((item) =>
       h('li', {}, h('span', { class: 'step__item-label' }, item.label), item.detail ? h('span', { class: 'step__item-detail' }, item.detail) : null)));
-    setText(row.more.firstChild, `Все темы и почему они выбраны (${items.length})`);
+    setText(row.more.firstChild, `${step.items_title ?? 'Подробнее'} (${items.length})`);
   }
   row.more.hidden = !items.length;
 }

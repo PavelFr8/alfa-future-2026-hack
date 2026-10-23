@@ -61,6 +61,7 @@ class SummaryPipeline:
         chosen = stories[:EVENTS_FOR_AGENT]
         texts = self._reading(chosen, progress)
         brief = Brief(
+            company_id=summary.company_id,
             company_title=run.user.client.company_title,
             industry=profile.okved_name,
             region=profile.region,
@@ -84,7 +85,8 @@ class SummaryPipeline:
             "period": {"from": brief.period_from.isoformat(), "to": brief.period_to.isoformat()},
             "company": {"title": brief.company_title, "industry": profile.okved_name},
             "audience": {"role": brief.role, "title": brief.role_title},
-            "generator": self._agent.name,
+            # ИИ-агент, у которого ничего не вышло, отдаёт черновую сводку и говорит об этом.
+            "generator": draft.get("generator", self._agent.name),
             **checked.content,
             "sources": _sources(brief, checked),
             "coverage": coverage,
@@ -133,6 +135,7 @@ class SummaryPipeline:
             f"{count(len(topics), 'тема', 'темы', 'тем')}",
             detail=names + ("…" if len(topics) > 3 else ""),
             items=[{"label": topic.title, "detail": topic.reasons[0]} for topic in topics],
+            items_title="Все темы и почему они выбраны",
         )
         return matches, topics
 

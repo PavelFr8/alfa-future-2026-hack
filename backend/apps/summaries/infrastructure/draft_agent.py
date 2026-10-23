@@ -162,12 +162,72 @@ def level_of(topic: BriefTopic, events: int) -> str:
     return "low"
 
 
+def top_events(brief: Brief, limit: int = TOP_EVENTS) -> list[BriefEvent]:
+    """Самые важные события с поправкой на роль: финансисту — ставки, закупщику — торговля.
+
+    Заметки, которые отличаются только числами, считаем одним событием.
+    """
+    focus_topics = ROLE_TOPICS.get(brief.role, set())
+    focus_kinds = ROLE_KINDS.get(brief.role, set())
+
+    def score(event: BriefEvent) -> float:
+        topics = [brief.topic(topic_id) for topic_id in event.topic_ids]
+        in_focus = any(
+            topic and (topic.id in focus_topics or topic.kind in focus_kinds) for topic in topics
+        )
+        return event.score * (ROLE_BOOST if in_focus else 1.0)
+
+    chosen: list[BriefEvent] = []
+    seen: list[frozenset[str]] = []
+    for event in sorted((e for e in brief.events if e.articles), key=score, reverse=True):
+        words = wording(event.title)
+        if any(similarity(words, other) >= SAME_STORY for other in seen):
+            continue
+        chosen.append(event)
+        seen.append(words)
+        if len(chosen) == limit:
+            break
+    return chosen
+
+
+def describe_event(event: BriefEvent, brief: Brief) -> dict:
+    topics = [t for t in (brief.topic(topic_id) for topic_id in event.topic_ids) if t]
+    topic = max(topics, key=lambda t: t.weight) if topics else None
+    why = f"{topic.title} — {lower_first(topic.reasons[0])}" if topic and topic.reasons else ""
+    return {
+        "id": event.id,
+        "title": event.title,
+        "date": event.published_at.isoformat(),
+        "summary": event.lead,
+        "topic": {"id": topic.id, "title": topic.title} if topic else None,
+        "impact": impact_of(event),
+        "why_it_matters": why,
+        "article_ids": [article.id for article in event.articles],
+    }
+
+
+def summary_title(brief: Brief, risks: list[dict], opportunities: list[dict]) -> str:
+    if not risks and not opportunities:
+        return f"{brief.company_title}: главные события"
+    return (
+        f"{brief.company_title}: {count(len(risks), 'риск', 'риска', 'рисков')} и "
+        f"{count(len(opportunities), 'возможность', 'возможности', 'возможностей')}"
+    )
+
+
+def suggested_questions(brief: Brief, risks: list[dict]) -> list[str]:
+    questions = list(SUGGESTED_QUESTIONS.get(brief.role, ()))
+    if risks:
+        questions.insert(0, f"Подробнее про «{risks[0]['title']}»")
+    return questions[:MAX_QUESTIONS]
+
+
 class DraftAgent:
     name = "draft"
 
     def write_summary(self, brief: Brief, progress: RunProgress) -> dict:
         progress.step("impact", StepStatus.RUNNING, "Оцениваю влияние на компанию")
-        events = [self._describe(event, brief) for event in self._top_events(brief)]
+        events = [describe_event(event, brief) for event in top_events(brief)]
         risky = sum(event["impact"] == "risk" for event in events)
         promising = sum(event["impact"] == "opportunity" for event in events)
         progress.step(
@@ -189,13 +249,13 @@ class DraftAgent:
             f"{count(len(opportunities), 'возможность', 'возможности', 'возможностей')}",
         )
         return {
-            "title": self._title(brief, risks, opportunities),
+            "title": summary_title(brief, risks, opportunities),
             "highlights": self._highlights(events),
             "events": events,
             "risks": risks,
             "opportunities": opportunities,
             "actions": self._actions(risks + opportunities),
-            "suggested_questions": self._questions(brief, risks),
+            "suggested_questions": suggested_questions(brief, risks),
         }
 
     def answer(self, question: Question, news: NewsLookup, progress: RunProgress) -> dict:
@@ -249,10 +309,13 @@ class DraftAgent:
         ]
         if finding:
             kind, item = finding
-            intro = (
-                f"«{item['title']}» — {LEVEL_WORDS[kind][item['level']]}. {item['description']}"
-                f"\n\nЧто сделать: {lower_first(item['action'])}.\n\nНа чём основано:"
+            # У выводов ИИ-агента нет уровня, а действие есть не у каждого.
+            level = LEVEL_WORDS[kind].get(item.get("level"))
+            heading = f"«{item['title']}» — {level}." if level else f"«{item['title']}»."
+            action = (
+                f"\n\nЧто сделать: {lower_first(item['action'])}." if item.get("action") else ""
             )
+            intro = f"{heading} {item['description']}{action}\n\nНа чём основано:"
         elif lines:
             intro = "Вот что есть по вашему вопросу:"
         else:
@@ -261,34 +324,6 @@ class DraftAgent:
                 "Попробуйте спросить иначе — например, назовите страну, товар или отрасль."
             )
         return intro + "\n\n" + "\n".join(lines)
-
-    def _top_events(self, brief: Brief) -> list[BriefEvent]:
-        """Самые важные события с поправкой на роль: финансисту — ставки, закупщику — торговля.
-
-        Заметки, которые отличаются только числами, считаем одним событием.
-        """
-        focus_topics = ROLE_TOPICS.get(brief.role, set())
-        focus_kinds = ROLE_KINDS.get(brief.role, set())
-
-        def score(event: BriefEvent) -> float:
-            topics = [brief.topic(topic_id) for topic_id in event.topic_ids]
-            in_focus = any(
-                topic and (topic.id in focus_topics or topic.kind in focus_kinds)
-                for topic in topics
-            )
-            return event.score * (ROLE_BOOST if in_focus else 1.0)
-
-        chosen: list[BriefEvent] = []
-        seen: list[frozenset[str]] = []
-        for event in sorted((e for e in brief.events if e.articles), key=score, reverse=True):
-            words = wording(event.title)
-            if any(similarity(words, other) >= SAME_STORY for other in seen):
-                continue
-            chosen.append(event)
-            seen.append(words)
-            if len(chosen) == TOP_EVENTS:
-                break
-        return chosen
 
     def _highlights(self, events: list[dict]) -> list[dict]:
         """По одному событию на тему, сначала те, где есть риск или возможность."""
@@ -305,21 +340,6 @@ class DraftAgent:
             if len(highlights) == HIGHLIGHTS:
                 break
         return highlights
-
-    def _describe(self, event: BriefEvent, brief: Brief) -> dict:
-        topics = [t for t in (brief.topic(topic_id) for topic_id in event.topic_ids) if t]
-        topic = max(topics, key=lambda t: t.weight) if topics else None
-        why = f"{topic.title} — {lower_first(topic.reasons[0])}" if topic and topic.reasons else ""
-        return {
-            "id": event.id,
-            "title": event.title,
-            "date": event.published_at.isoformat(),
-            "summary": event.lead,
-            "topic": {"id": topic.id, "title": topic.title} if topic else None,
-            "impact": impact_of(event),
-            "why_it_matters": why,
-            "article_ids": [article.id for article in event.articles],
-        }
 
     def _findings(self, events: list[dict], brief: Brief, impact: str) -> list[dict]:
         by_topic: dict[str, list[dict]] = defaultdict(list)
@@ -351,20 +371,6 @@ class DraftAgent:
             {"title": title, "event_ids": event_ids}
             for title, event_ids in list(actions.items())[:MAX_ACTIONS]
         ]
-
-    def _title(self, brief: Brief, risks: list[dict], opportunities: list[dict]) -> str:
-        if not risks and not opportunities:
-            return f"{brief.company_title}: главные события"
-        return (
-            f"{brief.company_title}: {count(len(risks), 'риск', 'риска', 'рисков')} и "
-            f"{count(len(opportunities), 'возможность', 'возможности', 'возможностей')}"
-        )
-
-    def _questions(self, brief: Brief, risks: list[dict]) -> list[str]:
-        questions = list(SUGGESTED_QUESTIONS.get(brief.role, ()))
-        if risks:
-            questions.insert(0, f"Подробнее про «{risks[0]['title']}»")
-        return questions[:MAX_QUESTIONS]
 
     def _finding_in(self, question: Question) -> tuple[str, dict] | None:
         """Риск или возможность, о которой спрашивают по названию: «Подробнее про «…»»."""

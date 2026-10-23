@@ -37,6 +37,7 @@ export function renderReport(result, { chain, getMessages }) {
   return h('article', { class: 'report', 'aria-labelledby': 'report-title' },
     header(result, chain, getMessages),
     result.generator === 'draft' ? draftNotice() : null,
+    result.overview ? h('p', { class: 'report__overview' }, result.overview) : null,
     highlights(result, sources),
     coverageSection(result),
     findings(result, sources),
@@ -158,12 +159,13 @@ function findingColumn(title, kind, items, sources) {
       : h('p', { class: 'findings__empty' }, kind === 'risk' ? 'Значимых рисков за период не видно.' : 'Явных возможностей за период не видно.'));
 }
 
+// Уровень риска ставит черновой агент; у выводов ИИ-агента его нет, а действие есть не всегда.
 function findingCard(item, kind, sources) {
   return h('article', { class: `finding finding--${kind}` },
-    h('span', { class: `level level--${item.level}` }, LEVELS[kind][item.level]),
+    item.level ? h('span', { class: `level level--${item.level}` }, LEVELS[kind][item.level]) : null,
     h('h4', { class: 'finding__title' }, item.title),
     h('p', { class: 'finding__text' }, item.description),
-    h('p', { class: 'finding__action' }, icon('list'), h('span', {}, item.action)),
+    item.action ? h('p', { class: 'finding__action' }, icon('list'), h('span', {}, item.action)) : null,
     h('div', { class: 'finding__events' },
       h('span', { class: 'finding__label' }, 'Основано на'),
       item.event_ids.map((id) => eventLink(sources.event(id)))));

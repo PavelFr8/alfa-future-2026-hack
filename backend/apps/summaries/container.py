@@ -1,5 +1,6 @@
 """Сборка сервиса сводок из настоящих частей. Тесты подменяют его через use_runner()."""
 
+import os
 from concurrent.futures import Executor
 from functools import cache
 
@@ -11,6 +12,7 @@ from .application.brief import SummaryAgent
 from .application.runs import RunService
 from .application.summary_pipeline import SummaryPipeline
 from .infrastructure.draft_agent import DraftAgent
+from .infrastructure.langgraph_agent import LangGraphAgent
 
 # Одновременных работ немного, а внутри каждой темы и статьи грузятся параллельно.
 RUN_THREADS = 4
@@ -40,12 +42,18 @@ def use_runner(runner: RunService | None) -> None:
     _replacement = runner
 
 
+def _summary_agent() -> SummaryAgent:
+    # С ключом шлюза LLM сводки пишет ИИ-агент из backend/agent, без ключа — черновой.
+    if os.environ.get("LLM_API_KEY", "").strip():
+        return LangGraphAgent()
+    return DraftAgent()
+
+
 @cache
 def _default_runner() -> RunService:
-    # Настоящий агент появится здесь вместо DraftAgent: контракт — в application/brief.py.
     return build_runner(
         parser=get_parser(),
-        agent=DraftAgent(),
+        agent=_summary_agent(),
         executor=DatabaseThreadPool(RUN_THREADS),
         step_executor=DatabaseThreadPool(STEP_THREADS),
     )

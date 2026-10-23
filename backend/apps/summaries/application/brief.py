@@ -48,6 +48,7 @@ class BriefEvent:
 
 @dataclass(frozen=True)
 class Brief:
+    company_id: str
     company_title: str
     industry: str
     region: str
@@ -83,7 +84,9 @@ class SummaryAgent(Protocol):
 
     def write_summary(self, brief: Brief, progress: RunProgress) -> dict:
         """Возвращает title, highlights, events, risks, opportunities, actions,
-        suggested_questions. Ссылки — только на id событий и статей из брифа."""
+        suggested_questions и, если есть, overview — вступительный абзац. Ссылки — только
+        на id событий и статей из брифа. Агент, который сам не справился и отдал сводку
+        чернового, сообщает это полем generator."""
 
     def answer(self, question: Question, news: NewsLookup, progress: RunProgress) -> dict:
         """Возвращает {"text": ...}; ссылка на статью — прямо в тексте: [art_…]. Сервер

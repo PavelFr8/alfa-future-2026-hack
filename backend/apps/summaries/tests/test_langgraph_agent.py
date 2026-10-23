@@ -227,7 +227,7 @@ def test_unavailable_gateway_hands_summary_to_the_draft_agent(monkeypatch, sampl
     assert progress.final()["agent"]["status"] == "warning"
 
 
-def test_unexpected_failure_of_a_stage_does_not_leave_it_running(gateway, sample_companies):
+def test_unexpected_failure_of_a_stage_does_not_leave_it_running(gateway, sample_companies, caplog):
     def broken(payload):
         raise RuntimeError("шлюз ответил не по протоколу")
 
@@ -238,6 +238,7 @@ def test_unexpected_failure_of_a_stage_does_not_leave_it_running(gateway, sample
 
     assert progress.final()["facts"]["status"] == "warning"
     assert summary["generator"] == "draft"
+    assert "Этап графа facts не удался: шлюз ответил не по протоколу" in caplog.text
 
 
 def test_llm_key_switches_the_service_to_the_ai_agent(monkeypatch):

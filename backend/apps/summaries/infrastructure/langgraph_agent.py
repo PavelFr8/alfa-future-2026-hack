@@ -52,6 +52,12 @@ class LangGraphAgent:
                 report = graph.run(brief.company_id, limit=EVENTS_FOR_GRAPH)
             if report["facts"]:
                 return summary_from_report(report, brief)
+            # Почему фактов нет, граф объясняет в ограничениях отчёта — оператору это нужно видеть.
+            logger.warning(
+                "ИИ-агент не нашёл подтверждённых фактов для %s: %s",
+                brief.company_id,
+                "; ".join(report["limitations"][-3:]),
+            )
             reason = "ИИ-агент не нашёл подтверждённых фактов"
         except RunCancelled:
             raise
@@ -163,8 +169,9 @@ class ReportedGraph(Orchestrator):
         try:
             update = node(state)
             self.progress.step(step_id, **describe(update))
-        except Exception:
-            # Шаг не должен остаться «в работе», если этап сорвался.
+        except Exception as error:
+            # Клиенту хватит «не удался», а причину — бюджет, схема ответа, шлюз — видит оператор.
+            logger.warning("Этап графа %s не удался: %s", step_id, error)
             self.progress.step(step_id, StepStatus.WARNING, title, detail="Этап не удался")
             raise
         return update

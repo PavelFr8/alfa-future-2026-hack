@@ -10,6 +10,8 @@ from .topics import TopicKind, TopicMatch, TopicSpec
 MAX_TRADE_COUNTRIES = 3
 MAX_COUNTERPARTY_INDUSTRIES = 2
 ALL_COMPANIES = "все компании"
+# Причина темы из аудированного среза: «наблюдаемый out поток: ОКВЭД 41, доля 0.1234 …».
+PAYMENT_FLOW = re.compile(r"наблюдаемый (in|out) поток: ОКВЭД \S+, доля ([0-9.]+)")
 
 
 def _macro(slug: str, title: str, query: str) -> TopicSpec:
@@ -236,9 +238,18 @@ def describe_reason(reason: str) -> str:
         return f"Регион работы: {value}"
     if name == "keywords":
         return f"Запрос: {value}"
+    # Платёж показывает только, куда идут деньги, а не кто кому поставщик или покупатель.
     if reason.startswith("контрагент"):
-        partner = "покупателя" if "(customer)" in reason else "поставщика"
+        partner = "плательщика" if "(payer)" in reason else "получателя платежей"
         return f"Отрасль крупного {partner}"
+    flow = PAYMENT_FLOW.match(reason)
+    if flow:
+        direction, share = flow.groups()
+        percent = round(float(share) * 100)
+        amount = f"{percent}%" if percent else "меньше 1%"
+        if direction == "in":
+            return f"Отрасль плательщиков: {amount} входящих платежей"
+        return f"Отрасль получателей платежей: {amount} исходящих платежей"
     return reason
 
 

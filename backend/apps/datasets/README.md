@@ -127,3 +127,46 @@ docker compose exec -T backend python manage.py verify_audited_dataset
 заглушку 1000): отсутствие выручки не подтверждает малый размер компании.
 Историческое поле `is_large` сохраняет булевый смысл «известно превышение порога»;
 для трёхзначной классификации используйте `is_large_company` и `is_large_group`.
+
+## Проверки на выгрузке кейса
+
+Команда импорта (её же вызывает worker) после загрузки выполняет `ANALYZE`: без статистики
+планировщика поиск крупнейших контрагентов перебирал бы все 1,4 млн платежей, и профиль
+компании строился бы секунды вместо миллисекунд.
+
+Примеры для CSV из текущего аудита. В `--user admin` укажите своё имя пользователя;
+`curl` запросит пароль, `jq` сократит вывод. ID и количества относятся к текущей выгрузке;
+контракт трёх статусов проверяется и в `tests/test_import.py` на синтетическом наборе.
+
+```bash
+# Участник подтверждённой крупной группы: true / confirmed_large.
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_67/ | jq '{id, is_large_group, group_status}'
+
+# Группа ниже порога по предоставленным участникам: false / below_threshold_on_provided_members.
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_76/ | jq '{id, is_large_group, group_status}'
+
+# Данных действительно недостаточно: null / unknown_missing_data.
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_195/ | jq '{id, is_large_group, group_status}'
+
+# Только участники подтверждённых крупных групп — count должен быть 34689.
+curl --fail --silent --show-error --user admin 'http://localhost:8080/api/v1/companies/?large_only=true&limit=3' | jq '{count, examples: [.results[] | {id, is_large_group, group_status}]}'
+
+# Платёжный контекст: объёмы, контрагенты и причины пустых значений.
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_76/context/ | jq '{id, payment_activity_status, payment_stats, counterparties, unavailable_fields}'
+curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_67/context/ | jq '{id, payment_activity_status, payment_stats, unavailable_fields}'
+```
+
+У `U_76` входящий объём 16 437 000 RUB, исходящий 42 322 000 RUB, 96 и 32 контрагента. API
+показывает до трёх крупнейших контрагентов каждого направления, суммируя строки пары
+и исключая самопереводы; непрофилированные контрагенты остаются с пустым ОКВЭД.
+
+У `U_67` платежей в выборке нет (`payment_activity_status=no_observed_payments`): объёмы равны
+нулю, доли и концентрация — `null`, потому что знаменатель нулевой. Это не значит, что
+у компании нет платежей вне выборки.
+
+`unavailable_fields` объясняет пустые значения:
+- `no_observed_payment_volume` — нет объёма для расчёта доли;
+- `concentration_unusable` — концентрация непригодна из-за качества данных;
+- `source_not_provided` — значения нет в источнике.
+
+Числа из витрин в `payment_stats` и `group_stats` хранятся строками без потери точности.

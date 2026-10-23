@@ -1,5 +1,12 @@
 # Мультиагентный анализ
 
+Граф работает в двух местах. В интерфейсе «Анализ бизнеса» его запускает
+`apps/summaries/infrastructure/langgraph_agent.py`: этапы показываются клиенту шагами,
+новости приходят из уже выполненного поиска, а отчёт превращается в сводку (см.
+`backend/apps/summaries/README.md`). Там же используется модель `deepseek/deepseek-v4.1-flash`
+и потолок `LLM_MAX_TOTAL_TOKENS=150000` из `.env.example`. Ниже — сам граф и команда
+`analyze_company`, которая собирает полный отчёт без интерфейса.
+
 Текущий рабочий срез: синхронная команда создаёт JSON-отчёт для руководителя компании.
 Переходы между ролями выполняет `langgraph.graph.StateGraph` в `orchestrator.py`.
 Запросы проходят через LangChain (`langchain-core`): `ChatPromptTemplate` и

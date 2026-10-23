@@ -1,4 +1,5 @@
 import uuid
+from types import SimpleNamespace
 
 import pytest
 
@@ -6,8 +7,9 @@ from apps.accounts.models import ClientAccount, Role
 from apps.news.models import Article
 from apps.news.tests.fakes import InlineExecutor, StalledExecutor, raw_article
 from apps.summaries.application.answer_pipeline import AnswerPipeline
+from apps.summaries.application.brief import BriefTopic
 from apps.summaries.application.runs import RunService, snapshot
-from apps.summaries.application.summary_pipeline import SummaryPipeline
+from apps.summaries.application.summary_pipeline import SummaryPipeline, pick_events
 from apps.summaries.container import build_runner
 from apps.summaries.infrastructure.draft_agent import DraftAgent
 from apps.summaries.models import Run, Summary
@@ -220,3 +222,18 @@ def test_same_request_id_returns_the_same_run(runner, client_user, company_news)
 
     assert first.pk == second.pk
     assert Summary.objects.count() == 1
+
+
+def test_one_loud_topic_does_not_take_every_place_in_the_summary():
+    rate = BriefTopic("macro:key_rate", "Ключевая ставка ЦБ", "macro", 0.9, ())
+    china = BriefTopic("trade:kitay", "Китай", "trade", 0.8, ())
+    stories = [
+        SimpleNamespace(id=f"rate{i}", topic_ids=(rate.id,), cluster_id=f"r{i}") for i in range(6)
+    ]
+    stories.append(SimpleNamespace(id="china", topic_ids=(china.id,), cluster_id="c"))
+
+    chosen = pick_events(stories, (rate, china), limit=5)
+
+    assert [story.id for story in chosen] == ["rate0", "rate1", "rate2", "rate3", "china"]
+    # Когда других тем нет, свободные места снова занимает самая важная тема.
+    assert len(pick_events(stories, (rate, china), limit=7)) == 7

@@ -34,6 +34,8 @@ NEWS_BUDGET_SECONDS = 40
 READ_BUDGET_SECONDS = 15
 CANDIDATE_EVENTS = 200
 EVENTS_FOR_AGENT = 20
+# В день решения ЦБ все места заняли бы заметки о ставке, и остальные темы компании выпали бы.
+EVENTS_PER_TOPIC = 4
 ARTICLES_TO_READ = 8
 ARTICLES_PER_EVENT = 6
 TOP_OUTLETS = 3
@@ -58,7 +60,7 @@ class SummaryPipeline:
         # Считаем сразу после поиска, чтобы цифры графиков совпали со статистикой сводки.
         coverage = self._coverage_details(topics)
         stories = self._events(summary, progress)
-        chosen = stories[:EVENTS_FOR_AGENT]
+        chosen = pick_events(stories, topics, EVENTS_FOR_AGENT)
         texts = self._reading(chosen, progress)
         brief = Brief(
             company_id=summary.company_id,
@@ -287,7 +289,8 @@ class SummaryPipeline:
             "events",
             StepStatus.DONE,
             f"Отобрано {count(chosen, 'событие', 'события', 'событий')} из {len(stories)}",
-            detail="по важности для компании, свежести и числу изданий",
+            detail="по важности для компании, свежести и числу изданий, не больше "
+            f"{EVENTS_PER_TOPIC} на тему",
         )
         return stories
 
@@ -399,6 +402,24 @@ def _brief_article(article: Article) -> BriefArticle:
         url=article.url or article.source_link,
         published_at=article.published_at,
     )
+
+
+def pick_events(
+    stories: list[FoundArticle], topics: tuple[BriefTopic, ...], limit: int
+) -> list[FoundArticle]:
+    """Самые важные события, но не больше EVENTS_PER_TOPIC на тему; если других тем нет,
+    свободные места снова занимают самые важные."""
+    weight = {topic.id: topic.weight for topic in topics}
+    taken: defaultdict[str, int] = defaultdict(int)
+    chosen, overflow = [], []
+    for story in stories:
+        topic = max(story.topic_ids, key=lambda topic_id: weight.get(topic_id, 0), default="")
+        if taken[topic] < EVENTS_PER_TOPIC:
+            taken[topic] += 1
+            chosen.append(story)
+        else:
+            overflow.append(story)
+    return (chosen + overflow)[:limit]
 
 
 def source_payload(article: BriefArticle) -> dict:

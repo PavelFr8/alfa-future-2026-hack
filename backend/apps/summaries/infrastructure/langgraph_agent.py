@@ -104,8 +104,31 @@ class BriefNews:
     def collect(self, company: dict, limit: int, keywords: list[str]) -> ResearchContext:
         # Дополнительные запросы планировщика не ищем: сводка может ссылаться только
         # на события брифа, а их поиск клиент уже видел.
-        sources = [as_source(event) for event in top_events(self.brief, limit)]
+        sources = [as_source(event) for event in events_for_graph(self.brief, limit)]
         return ResearchContext(company, sources, list(company.get("limitations", [])))
+
+
+def events_for_graph(brief: Brief, limit: int) -> list[BriefEvent]:
+    """Самые важные события, но сначала по одному на тему: иначе все места займут перепечатки
+    одного решения ЦБ, и агент не увидит остальных тем компании. Внутри — сначала события
+    с прочитанной статьёй: по одному заголовку исследователю не на что сослаться."""
+    ranked = top_events(brief, limit=len(brief.events))
+    by_topic: dict[str, list[BriefEvent]] = {}
+    for event in ranked:
+        by_topic.setdefault(main_topic(event, brief), []).append(event)
+    leaders = [read_first(events)[0] for events in by_topic.values()]
+    others = [event for event in ranked if event not in leaders]
+    return (read_first(leaders) + read_first(others))[:limit]
+
+
+def read_first(events: list[BriefEvent]) -> list[BriefEvent]:
+    # sorted устойчив: внутри «прочитанных» и «непрочитанных» порядок по важности сохраняется.
+    return sorted(events, key=lambda event: not event.text)
+
+
+def main_topic(event: BriefEvent, brief: Brief) -> str:
+    topics = [topic for topic in map(brief.topic, event.topic_ids) if topic]
+    return max(topics, key=lambda topic: topic.weight).id if topics else event.id
 
 
 def as_source(event: BriefEvent) -> dict:

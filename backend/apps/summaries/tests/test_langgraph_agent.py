@@ -363,8 +363,8 @@ def test_answer_found_in_the_summary_needs_no_search(gateway):
 
 def test_without_an_answer_in_the_summary_fresh_news_are_searched(gateway):
     def answer_from_fresh_news(payload: dict) -> dict:
-        assert payload["search_done"] is True
         fresh = payload["news"][-1]
+        assert fresh["id"] == "art_cny"
         return {"answer": f"Юань подешевел [{fresh['id']}].", "search_query": ""}
 
     gateway({"answer": "", "search_query": "курс юаня"}, answer_from_fresh_news)
@@ -437,3 +437,63 @@ def test_nothing_found_even_after_search_is_said_honestly(gateway):
     assert reply["text"].startswith("Ни в сводке, ни в свежих новостях ответа не нашлось")
     assert progress.final()["search"]["status"] == "warning"
     assert "agent" not in progress.final()
+
+
+def test_graph_reads_one_event_per_topic_before_the_second_ones():
+    china = BriefTopic("trade:kitay", "Китай", "trade", 0.8, ("Внешняя торговля: Китай",))
+    labor = BriefTopic("macro:labor", "Рынок труда", "macro", 0.6, ("Зарплатный проект",))
+
+    def event(event_id: str, topic: BriefTopic, score: float) -> BriefEvent:
+        article = BriefArticle(f"art_{event_id}", event_id, "РБК", "rbc.ru", "https://rbc.ru", NOW)
+        return BriefEvent(event_id, event_id, "", "", NOW, (topic.id,), score, (article,))
+
+    events = (
+        event("ставка сохранена", KEY_RATE, 9),
+        event("ставка сохранена второй раз подряд", KEY_RATE, 8),
+        event("эксперт о сохранении ставки", KEY_RATE, 7),
+        event("поставки из Китая", china, 3),
+        event("зарплаты в IT", labor, 2),
+    )
+    story = Brief(**{**vars(brief()), "topics": (KEY_RATE, china, labor), "events": events})
+
+    chosen = langgraph_agent.events_for_graph(story, limit=3)
+
+    assert [event.id for event in chosen] == [
+        "ставка сохранена",
+        "поставки из Китая",
+        "зарплаты в IT",
+    ]
+
+
+def test_graph_prefers_events_whose_articles_were_read():
+    china = BriefTopic("trade:kitay", "Китай", "trade", 0.8, ("Внешняя торговля: Китай",))
+
+    def event(event_id: str, topic: BriefTopic, score: float, text: str) -> BriefEvent:
+        article = BriefArticle(f"art_{event_id}", event_id, "РБК", "rbc.ru", "https://rbc.ru", NOW)
+        return BriefEvent(event_id, event_id, "", text, NOW, (topic.id,), score, (article,))
+
+    events = (
+        event("ставка сохранена", KEY_RATE, 9, ""),
+        event("поставки из Китая", china, 3, "Полный текст статьи о поставках."),
+    )
+    story = Brief(**{**vars(brief()), "topics": (KEY_RATE, china), "events": events})
+
+    chosen = langgraph_agent.events_for_graph(story, limit=1)
+
+    assert [event.id for event in chosen] == ["поставки из Китая"]
+
+
+def test_topic_is_represented_by_its_most_important_read_event():
+    def event(event_id: str, score: float, text: str) -> BriefEvent:
+        article = BriefArticle(f"art_{event_id}", event_id, "РБК", "rbc.ru", "https://rbc.ru", NOW)
+        return BriefEvent(event_id, event_id, "", text, NOW, (KEY_RATE.id,), score, (article,))
+
+    events = (
+        event("заметка без текста", 9, ""),
+        event("статья ЦБ", 8, "Текст статьи о решении ЦБ."),
+    )
+    story = Brief(**{**vars(brief()), "events": events})
+
+    chosen = langgraph_agent.events_for_graph(story, limit=1)
+
+    assert [event.id for event in chosen] == ["статья ЦБ"]

@@ -45,6 +45,8 @@ class SearchQuery:
     limit: int = 20
     include_text: bool = False
     caller: str = "api"
+    # Сколько ждать загрузку устаревших тем; по умолчанию — NEWS_SEARCH_BUDGET_SECONDS.
+    wait_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -121,7 +123,8 @@ class NewsSearch:
         started = time.monotonic()
         now = self._clock.now()
         matches = self.resolve_topics(query)
-        loading, pending, failed = self._refresh_stale_topics(matches, now)
+        wait_seconds = query.wait_seconds or self._settings.search_budget_seconds
+        loading, pending, failed = self._refresh_stale_topics(matches, now, wait_seconds)
         date_from, date_to = self._period(query, now)
         articles = self._find_articles(matches, date_from, date_to, now, query)
         self._queue_for_text(articles, now)
@@ -186,7 +189,7 @@ class NewsSearch:
         return tuple(states)
 
     def _refresh_stale_topics(
-        self, matches: list[TopicMatch], now: datetime
+        self, matches: list[TopicMatch], now: datetime, wait_seconds: float
     ) -> tuple[set[str], set[str], set[str]]:
         """Догружает устаревшие темы, но ждёт не дольше бюджета: остальное доедет в фоне.
 
@@ -204,7 +207,7 @@ class NewsSearch:
             is not Freshness.FRESH
         ]
         futures = {self._executor.submit(self._refresher.refresh, spec): spec.id for spec in stale}
-        done, not_done = wait(futures, timeout=self._settings.search_budget_seconds)
+        done, not_done = wait(futures, timeout=wait_seconds)
 
         pending = {futures[future] for future in not_done}
         failed = set()

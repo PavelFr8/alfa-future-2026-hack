@@ -19,7 +19,7 @@ from ..application.progress import RunProgress, StepStatus
 from ..application.wording import agree, count, shorten
 from .draft_agent import topic_words
 
-PROMPT = Path(__file__).with_name("prompts") / "answer.v1.txt"
+PROMPTS = Path(__file__).with_name("prompts")
 HISTORY = 6
 NOTHING_FOUND = (
     "Ни в сводке, ни в свежих новостях ответа не нашлось. Попробуйте спросить иначе — "
@@ -37,11 +37,14 @@ class AnswerWriter:
         self.llm = llm
         self.progress = progress
         self.running: tuple[str, str] | None = None
-        self.system = (
-            PROMPT.read_text(encoding="utf-8")
-            + "\nJSON Schema (обязательный контракт):\n"
-            + json.dumps(contract_schema(Reply()), ensure_ascii=False)
+        rules = (PROMPTS / "answer.v1.txt").read_text(encoding="utf-8")
+        schema = "\nJSON Schema (обязательный контракт):\n" + json.dumps(
+            contract_schema(Reply()), ensure_ascii=False
         )
+        self.system = rules + schema
+        # После поиска — те же правила плюс «ответь сейчас, больше не ищи».
+        after_search = (PROMPTS / "answer_after_search.v1.txt").read_text(encoding="utf-8")
+        self.system_after_search = rules + after_search + schema
 
     def answer(self, question: Question, news: NewsLookup) -> dict:
         try:
@@ -55,7 +58,7 @@ class AnswerWriter:
 
     def _answer(self, question: Question, news: NewsLookup) -> dict:
         self._begin("lookup", "Ищу ответ в сводке")
-        first = self._ask(materials(question, fresh=[], searched=False))
+        first = self._ask(materials(question, fresh=[]), searched=False)
         if first["answer"] and not first["search_query"]:
             self._end("lookup", StepStatus.DONE, "Ответ есть в сводке")
             return {"text": first["answer"]}
@@ -75,7 +78,7 @@ class AnswerWriter:
 
         self.progress.check_cancelled()
         self._begin("compose", "Формулирую ответ")
-        second = self._ask(materials(question, fresh=fresh, searched=True))
+        second = self._ask(materials(question, fresh=fresh), searched=True)
         self._end("compose", StepStatus.DONE, "Ответ готов")
         return {"text": second["answer"] or first["answer"] or NOTHING_FOUND}
 
@@ -87,18 +90,19 @@ class AnswerWriter:
         self.running = None
         self.progress.step(step_id, status, title)
 
-    def _ask(self, payload: dict) -> dict:
-        form = Reply(data=self.llm.complete(self.system, payload).data)
+    def _ask(self, payload: dict, searched: bool) -> dict:
+        system = self.system_after_search if searched else self.system
+        form = Reply(data=self.llm.complete(system, payload).data)
         if not form.is_valid():
             raise AgentError("Ответ модели на вопрос не соответствует контракту.")
         reply = form.validated_data
         # После поиска пустой ответ законен — «не нашлось»; до поиска это ошибка модели.
-        if not payload["search_done"] and not reply["answer"] and not reply["search_query"]:
+        if not searched and not reply["answer"] and not reply["search_query"]:
             raise AgentError("Модель не ответила и не попросила поиск.")
         return reply
 
 
-def materials(question: Question, fresh: list[BriefEvent], searched: bool) -> dict:
+def materials(question: Question, fresh: list[BriefEvent]) -> dict:
     """Всё, на что модели можно опираться. id новостей — id статей: на них и ссылки."""
     summary = question.summary
     main_article = {event["id"]: event["article_ids"][0] for event in summary.get("events", [])}
@@ -152,5 +156,4 @@ def materials(question: Question, fresh: list[BriefEvent], searched: bool) -> di
             "actions": [item["title"] for item in summary.get("actions", [])],
         },
         "news": summary_news + fresh_news,
-        "search_done": searched,
     }

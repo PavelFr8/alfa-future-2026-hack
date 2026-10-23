@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from apps.news import container
+from apps.news.application import search as search_module
 from apps.news.application.search import CompanyNotFound, SearchQuery, UnknownTopic
 from apps.news.config import ParserSettings
 from apps.news.models import Article, ToolCall, Topic
@@ -200,3 +201,28 @@ def test_date_filter_uses_moscow_days(news, source):
     )
 
     assert titles(result) == ["Ночью по Москве"]
+
+
+def test_a_search_can_wait_for_its_topics_longer_than_the_default(
+    db, clock, source, fetcher, monkeypatch
+):
+    timeouts = []
+    real_wait = search_module.wait
+
+    def recording_wait(futures, timeout):
+        timeouts.append(timeout)
+        return real_wait(futures, timeout=timeout)
+
+    monkeypatch.setattr(search_module, "wait", recording_wait)
+    parser = container.build_parser(
+        source=source,
+        fetcher=fetcher,
+        clock=clock,
+        settings=ParserSettings(search_budget_seconds=0.01),
+        executor=StalledExecutor(),
+    )
+
+    parser.search.search(SearchQuery(topic_ids=("macro:key_rate",)))
+    parser.search.search(SearchQuery(topic_ids=("macro:key_rate",), wait_seconds=0.05))
+
+    assert timeouts == [0.01, 0.05]

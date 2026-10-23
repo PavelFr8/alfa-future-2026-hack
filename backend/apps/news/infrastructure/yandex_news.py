@@ -2,7 +2,9 @@
 
 import logging
 import threading
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
+from time import sleep
 from urllib.parse import urlsplit
 
 import httpx
@@ -20,6 +22,7 @@ MAX_PAGES = 10
 MAX_PARALLEL_REQUESTS = 2
 # Новому клиенту выдача приходит с третьего раза (см. _load_page), четвёртая попытка — запас.
 ATTEMPTS = 4
+EMPTY_PAGE_PAUSE_SECONDS = 1.0
 
 
 class YandexNewsSource:
@@ -28,10 +31,12 @@ class YandexNewsSource:
         client: httpx.Client,
         max_pages: int = MAX_PAGES,
         max_parallel_requests: int = MAX_PARALLEL_REQUESTS,
+        sleep: Callable[[float], None] = sleep,
     ) -> None:
         self._client = client
         self._max_pages = max_pages
         self._request_slots = threading.BoundedSemaphore(max_parallel_requests)
+        self._sleep = sleep
 
     def search(self, query: str, date_from: date, date_to: date) -> list[RawArticle]:
         """Листает выдачу от новых заметок к старым, пока не дойдёт до date_from.
@@ -45,15 +50,18 @@ class YandexNewsSource:
         for page in range(self._max_pages):
             try:
                 articles, has_next_page = self._fetch_page(query, page)
-            except SourceError:
+                if page == 0 and not articles:
+                    # Под нагрузкой Яндекс изредка отдаёт пустую выдачу вместо капчи. Без повтора
+                    # тема на час закэшировалась бы пустой, а ошибка увела бы все темы на ленты.
+                    self._sleep(EMPTY_PAGE_PAUSE_SECONDS)
+                    articles, has_next_page = self._fetch_page(query, page)
+            except SourceError as error:
                 if page == 0:
                     raise
                 # Свежие страницы уже собраны, а они важнее старых: отдаём, что успели.
+                # Сбой сети здесь штатный, поэтому без трассировки.
                 logger.warning(
-                    "Яндекс Новости оборвали выдачу по «%s» на странице %d",
-                    query,
-                    page,
-                    exc_info=True,
+                    "Яндекс Новости оборвали выдачу по «%s» на странице %d: %s", query, page, error
                 )
                 break
             found += [a for a in articles if period_start <= a.published_at < period_end]

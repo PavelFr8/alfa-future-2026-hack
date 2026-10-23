@@ -148,6 +148,9 @@ LOGGING = {
     "loggers": {
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
+        # На каждую страницу без текста trafilatura пишет «discarding data»; итог загрузки
+        # статьи парсер записывает сам.
+        "trafilatura": {"level": "ERROR"},
     },
 }
 

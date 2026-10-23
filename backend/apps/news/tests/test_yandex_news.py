@@ -121,6 +121,43 @@ def test_failure_on_a_later_page_keeps_what_was_found():
     assert [article.title for article in source.search("ставка", *MONTH)] == ["Свежая"]
 
 
+EMPTY_PAGE = {"data": {"stories": [], "nextPage": None}}
+
+
+def test_empty_first_page_is_asked_again_before_it_is_trusted():
+    # Под нагрузкой Яндекс изредка отдаёт пустую выдачу вместо капчи.
+    answers = [
+        EMPTY_PAGE,
+        page(doc("Курс рубля", "https://site.ru/1", (2026, 10, 21, 9)), has_next=False),
+    ]
+    pauses = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=answers.pop(0))
+
+    source = YandexNewsSource(
+        httpx.Client(transport=httpx.MockTransport(handler)), sleep=pauses.append
+    )
+
+    assert [article.title for article in source.search("курс рубля", *MONTH)] == ["Курс рубля"]
+    assert len(pauses) == 1
+
+
+def test_query_without_news_stays_empty_and_is_not_an_error():
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=EMPTY_PAGE)
+
+    source = YandexNewsSource(
+        httpx.Client(transport=httpx.MockTransport(handler)), sleep=lambda _: None
+    )
+
+    assert source.search("редкая тема", *MONTH) == []
+    assert len(requests) == 2
+
+
 def test_search_stops_when_there_are_no_more_pages():
     requests = []
     pages = [page(doc("Единственная", "https://site.ru/1", (2026, 10, 21, 9)), has_next=False)]

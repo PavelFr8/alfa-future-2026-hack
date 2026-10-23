@@ -1,5 +1,7 @@
 // Цепочка шагов агента: текущий шаг крутится, готовые отмечены галочкой
 // и с цифрами, после готовности цепочка сворачивается в одну строку.
+// Пока агент работает, видны последние шаги, а выполненные раньше свёрнуты в строку
+// «Показать выполненные шаги»: цепочка не уходит ниже экрана.
 // Плана нет: строка шага появляется, когда агент за него берётся, — поэтому в шапке
 // считаем пройденные шаги, а не «шаг 3 из 8».
 //
@@ -12,6 +14,7 @@ import {
   applyEvent,
   chainElapsed,
   createChain,
+  foldedSteps,
   fromSnapshot,
   stepElapsed,
 } from './chain-state.js';
@@ -23,6 +26,8 @@ import { icon } from './icons.js';
 const MIN_STEP_MS = 350;
 // Пауза перед результатом, чтобы глаз успел увидеть последнюю галочку.
 const RESULT_PAUSE_MS = 300;
+// Сколько последних шагов видно, пока агент работает: текущий и три перед ним.
+const LIVE_STEPS = 4;
 const STATUS_ICONS = { done: 'check', warning: 'alert', error: 'close', skipped: 'minus' };
 
 const TEXTS = {
@@ -46,6 +51,7 @@ export function createChainView({ kind = 'summary', snapshot = null, onStop = nu
   const texts = TEXTS[kind];
   let state = snapshot ? fromSnapshot(snapshot) : createChain();
   let expanded = !snapshot;
+  let showFolded = false;
   let summaryLine = '';
   let timer = null;
   let playing = false;
@@ -60,6 +66,16 @@ export function createChainView({ kind = 'summary', snapshot = null, onStop = nu
   const stopButton = h('button', { type: 'button', class: 'button button--ghost button--small chain__stop', onClick: stop },
     icon('stop'), h('span', {}, 'Остановить'));
   const list = h('ol', { class: 'chain__steps', id: uid('chain-steps') });
+  const earlier = h('button', {
+    type: 'button',
+    class: 'chain__earlier',
+    hidden: true,
+    'aria-controls': list.id,
+    onClick: () => {
+      showFolded = true;
+      render();
+    },
+  }, h('span', {}, ''), icon('chevronDown'));
   const toggle = h('button', {
     type: 'button',
     class: 'chain__toggle',
@@ -80,7 +96,7 @@ export function createChainView({ kind = 'summary', snapshot = null, onStop = nu
       onStop ? stopButton : null,
       toggle),
     notice,
-    h('div', { class: 'chain__body' }, h('div', { class: 'chain__body-inner' }, list)),
+    h('div', { class: 'chain__body' }, h('div', { class: 'chain__body-inner' }, earlier, list)),
     errorBox,
     live);
 
@@ -129,7 +145,10 @@ export function createChainView({ kind = 'summary', snapshot = null, onStop = nu
     renderStatusIcon();
     setText(title, headerTitle());
     setText(meta, headerMeta());
-    state.steps.forEach(renderStep);
+    const folded = showFolded ? 0 : foldedSteps(state, LIVE_STEPS);
+    earlier.hidden = !folded;
+    setText(earlier.firstChild, `Показать выполненные шаги (${folded})`);
+    state.steps.forEach((step, index) => renderStep(step, index, index < folded));
     tick();
     errorBox.hidden = state.status !== 'error' || !state.error;
     setText(errorBox, state.status === 'error' ? state.error : '');
@@ -161,13 +180,14 @@ export function createChainView({ kind = 'summary', snapshot = null, onStop = nu
     return '';
   }
 
-  function renderStep(step, index) {
+  function renderStep(step, index, folded) {
     let row = rows.get(step.id);
     if (!row) {
       row = createRow();
       rows.set(step.id, row);
     }
     if (list.children[index] !== row.element) list.insertBefore(row.element, list.children[index] ?? null);
+    row.element.hidden = folded;
     updateRow(row, step);
   }
 

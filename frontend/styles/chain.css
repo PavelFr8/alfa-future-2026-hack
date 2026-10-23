@@ -137,6 +137,39 @@
   display: none;
 }
 
+/* Свёрнутые выполненные шаги — одной строкой над списком; граница переходит к ней. */
+.chain__earlier {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 12px var(--chain-pad) 2px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.chain__earlier:hover {
+  color: var(--text);
+}
+
+.chain__earlier .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.chain__earlier:not([hidden]) + .chain__steps {
+  border-top: 0;
+}
+
+/* Пока агент работает, у готовых шагов видна только итоговая строка: подробности и живые
+   счётчики — у текущего шага, полная история — в «Как подготовлена». */
+.chain[data-status='running'] .step:not(.step--running) :is(.step__detail, .step__outlets, .step__more, .step__items) {
+  display: none;
+}
+
 .chain__notice {
   display: flex;
   align-items: center;

@@ -1,5 +1,7 @@
-"""Насколько статья важна для компании: тема, свежесть, источник и охват."""
+"""Насколько событие важно для компании: тема, свежесть, источник и охват."""
 
+import math
+from collections.abc import Collection
 from datetime import datetime
 
 TRUSTED_DOMAINS = frozenset(
@@ -11,8 +13,9 @@ TRUSTED_DOMAINS = frozenset(
 )  # fmt: skip
 UNKNOWN_SOURCE_WEIGHT = 0.7
 RECENCY_HALF_LIFE_DAYS = 7  # через неделю вес новости падает вдвое
-EXTRA_SOURCE_BONUS = 0.1  # за каждое следующее издание, написавшее о том же
-MAX_EXTRA_SOURCES = 5
+# Охват растёт с числом изданий, но всё медленнее: 2 издания — ×1,25, 8 — ×1,75, 32 — ×2,25.
+# Так событие, о котором написали все, обходит заметку одного сайта даже в менее важной теме.
+COVERAGE_BONUS = 0.25
 
 
 def source_weight(domain: str) -> float:
@@ -31,11 +34,11 @@ def relevance_score(
     topic_weight: float,
     published_at: datetime,
     now: datetime,
-    source_domain: str,
-    cluster_size: int,
+    source_domains: Collection[str],
 ) -> float:
-    coverage = 1 + EXTRA_SOURCE_BONUS * min(cluster_size - 1, MAX_EXTRA_SOURCES)
-    score = (
-        topic_weight * recency_weight(published_at, now) * source_weight(source_domain) * coverage
-    )
-    return round(score, 4)
+    """source_domains — сайты всех изданий, написавших о событии. Доверие — по лучшему из них:
+    если о событии написал Интерфакс, перепечатка в блоге его не обесценивает."""
+    outlets = len(set(source_domains)) or 1
+    trust = max(map(source_weight, source_domains), default=UNKNOWN_SOURCE_WEIGHT)
+    coverage = 1 + COVERAGE_BONUS * math.log2(outlets)
+    return round(topic_weight * recency_weight(published_at, now) * trust * coverage, 4)

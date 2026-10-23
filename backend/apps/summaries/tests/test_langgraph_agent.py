@@ -467,35 +467,33 @@ def test_graph_reads_one_event_per_topic_before_the_second_ones():
     ]
 
 
-def test_graph_prefers_events_whose_articles_were_read():
-    china = BriefTopic("trade:kitay", "Китай", "trade", 0.8, ("Внешняя торговля: Китай",))
-
-    def event(event_id: str, topic: BriefTopic, score: float, text: str) -> BriefEvent:
-        article = BriefArticle(f"art_{event_id}", event_id, "РБК", "rbc.ru", "https://rbc.ru", NOW)
-        return BriefEvent(event_id, event_id, "", text, NOW, (topic.id,), score, (article,))
-
-    events = (
-        event("ставка сохранена", KEY_RATE, 9, ""),
-        event("поставки из Китая", china, 3, "Полный текст статьи о поставках."),
-    )
-    story = Brief(**{**vars(brief()), "topics": (KEY_RATE, china), "events": events})
-
-    chosen = langgraph_agent.events_for_graph(story, limit=1)
-
-    assert [event.id for event in chosen] == ["поставки из Китая"]
-
-
-def test_topic_is_represented_by_its_most_important_read_event():
+def test_graph_input_does_not_depend_on_which_texts_were_downloaded():
     def event(event_id: str, score: float, text: str) -> BriefEvent:
         article = BriefArticle(f"art_{event_id}", event_id, "РБК", "rbc.ru", "https://rbc.ru", NOW)
         return BriefEvent(event_id, event_id, "", text, NOW, (KEY_RATE.id,), score, (article,))
 
-    events = (
-        event("заметка без текста", 9, ""),
-        event("статья ЦБ", 8, "Текст статьи о решении ЦБ."),
+    def chosen(*events: BriefEvent) -> list[str]:
+        story = Brief(**{**vars(brief()), "events": events})
+        return [event.id for event in langgraph_agent.events_for_graph(story, limit=1)]
+
+    read = chosen(
+        event("решение ЦБ", 9, "Текст статьи о решении ЦБ."), event("курс доллара", 8, "Текст.")
     )
-    story = Brief(**{**vars(brief()), "events": events})
+    unread = chosen(event("решение ЦБ", 9, ""), event("курс доллара", 8, "Текст."))
 
-    chosen = langgraph_agent.events_for_graph(story, limit=1)
+    assert read == unread == ["решение ЦБ"]
 
-    assert [event.id for event in chosen] == ["статья ЦБ"]
+
+def test_event_belongs_to_its_main_topic_whatever_the_company_weights():
+    china = BriefTopic("trade:kitay", "Китай", "trade", 0.95, ("Внешняя торговля: Китай",))
+    article = BriefArticle("art_cb", "Решение ЦБ", "РБК", "rbc.ru", "https://rbc.ru", NOW)
+    # Решение ЦБ нашлось и по теме «Китай», но больше всего заметок — по ключевой ставке.
+    decision = BriefEvent(
+        "cb", "ЦБ сохранил ставку", "", "", NOW, (KEY_RATE.id, china.id), 9, (article,)
+    )
+    story = Brief(**{**vars(brief()), "topics": (KEY_RATE, china), "events": (decision,)})
+
+    title = langgraph_agent.finding_title({"explanation": "…"}, [decision], story)
+
+    assert decision.topic_id == KEY_RATE.id
+    assert title == langgraph_agent.theme_of(KEY_RATE)

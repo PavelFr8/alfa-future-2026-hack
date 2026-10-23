@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import caches
 from rest_framework.test import APIClient
 
 from apps.companies.services import import_dataset
@@ -29,8 +29,9 @@ def api_client(django_user_model):
 
 @pytest.fixture(autouse=True)
 def empty_cache():
-    # Счётчики лимита запросов живут в кэше — каждый тест начинает с чистого листа.
-    cache.clear()
+    # Счётчики лимита запросов и ответы модели живут в кэше — каждый тест начинает с чистого листа.
+    for backend in caches.all():
+        backend.clear()
 
 
 @pytest.fixture

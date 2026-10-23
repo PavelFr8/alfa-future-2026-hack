@@ -24,7 +24,7 @@ from apps.news.domain.topics import Freshness, TopicMatch, freshness
 from apps.news.models import Article, ArticleTopic, Topic
 
 from ..models import Run, Summary
-from .brief import Brief, BriefArticle, BriefEvent, BriefTopic, SummaryAgent
+from .brief import Brief, BriefArticle, BriefEvent, BriefTopic, SummaryAgent, topic_leaders_first
 from .checks import CheckedSummary, keep_supported
 from .progress import RunProgress, StepFailed, StepStatus
 from .wording import agree, count, in_outlets
@@ -36,7 +36,6 @@ CANDIDATE_EVENTS = 200
 EVENTS_FOR_AGENT = 20
 # В день решения ЦБ все места заняли бы заметки о ставке, и остальные темы компании выпали бы.
 EVENTS_PER_TOPIC = 4
-ARTICLES_TO_READ = 8
 ARTICLES_PER_EVENT = 6
 TOP_OUTLETS = 3
 CHART_OUTLETS = 8
@@ -60,7 +59,7 @@ class SummaryPipeline:
         # Считаем сразу после поиска, чтобы цифры графиков совпали со статистикой сводки.
         coverage = self._coverage_details(topics, still_loading)
         stories = self._events(summary, progress)
-        chosen = pick_events(stories, topics, EVENTS_FOR_AGENT)
+        chosen = pick_events(stories, EVENTS_FOR_AGENT)
         texts = self._reading(chosen, progress)
         brief = Brief(
             company_id=summary.company_id,
@@ -310,10 +309,13 @@ class SummaryPipeline:
         return stories
 
     def _reading(self, chosen: list[FoundArticle], progress: RunProgress) -> dict[str, str]:
-        """Скачивает тексты главных статей, если их ещё нет. Без текстов агент работает
-        по заголовкам и анонсам — хуже, но работает."""
+        """Скачивает тексты главных статей событий, если их ещё нет. Без текстов агент работает
+        по заголовкам и анонсам — хуже, но работает.
+
+        Читаем все события брифа, начиная с главных событий тем: их агент берёт первыми,
+        и если время кончится, недочитанными останутся второстепенные."""
         progress.check_cancelled()
-        to_read = chosen[:ARTICLES_TO_READ]
+        to_read = topic_leaders_first(chosen)
         waiting = [story.id for story in to_read if story.enrich_status == EnrichStatus.PENDING]
 
         def report(done: int) -> None:
@@ -419,18 +421,14 @@ def _brief_article(article: Article) -> BriefArticle:
     )
 
 
-def pick_events(
-    stories: list[FoundArticle], topics: tuple[BriefTopic, ...], limit: int
-) -> list[FoundArticle]:
-    """Самые важные события, но не больше EVENTS_PER_TOPIC на тему; если других тем нет,
-    свободные места снова занимают самые важные."""
-    weight = {topic.id: topic.weight for topic in topics}
+def pick_events(stories: list[FoundArticle], limit: int) -> list[FoundArticle]:
+    """Самые важные события, но не больше EVENTS_PER_TOPIC на главную тему; если других тем
+    нет, свободные места снова занимают самые важные."""
     taken: defaultdict[str, int] = defaultdict(int)
     chosen, overflow = [], []
     for story in stories:
-        topic = max(story.topic_ids, key=lambda topic_id: weight.get(topic_id, 0), default="")
-        if taken[topic] < EVENTS_PER_TOPIC:
-            taken[topic] += 1
+        if taken[story.topic_id] < EVENTS_PER_TOPIC:
+            taken[story.topic_id] += 1
             chosen.append(story)
         else:
             overflow.append(story)

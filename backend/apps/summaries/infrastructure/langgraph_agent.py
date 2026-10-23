@@ -20,7 +20,7 @@ from agent.llm import AgentError
 from agent.orchestrator import Orchestrator
 from agent.tools.company_news import CompanyNewsTools, ResearchContext
 
-from ..application.brief import Brief, BriefEvent, NewsLookup, Question
+from ..application.brief import Brief, BriefEvent, NewsLookup, Question, topic_leaders_first
 from ..application.progress import RunCancelled, RunProgress, StepStatus
 from ..application.wording import agree, count, lower_first, shorten
 from .answers import AnswerWriter
@@ -117,26 +117,9 @@ class BriefNews:
 
 
 def events_for_graph(brief: Brief, limit: int) -> list[BriefEvent]:
-    """Самые важные события, но сначала по одному на тему: иначе все места займут перепечатки
-    одного решения ЦБ, и агент не увидит остальных тем компании. Внутри — сначала события
-    с прочитанной статьёй: по одному заголовку исследователю не на что сослаться."""
-    ranked = top_events(brief, limit=len(brief.events))
-    by_topic: dict[str, list[BriefEvent]] = {}
-    for event in ranked:
-        by_topic.setdefault(main_topic(event, brief), []).append(event)
-    leaders = [read_first(events)[0] for events in by_topic.values()]
-    others = [event for event in ranked if event not in leaders]
-    return (read_first(leaders) + read_first(others))[:limit]
-
-
-def read_first(events: list[BriefEvent]) -> list[BriefEvent]:
-    # sorted устойчив: внутри «прочитанных» и «непрочитанных» порядок по важности сохраняется.
-    return sorted(events, key=lambda event: not event.text)
-
-
-def main_topic(event: BriefEvent, brief: Brief) -> str:
-    topics = [topic for topic in map(brief.topic, event.topic_ids) if topic]
-    return max(topics, key=lambda topic: topic.weight).id if topics else event.id
+    """Самые важные события, но сначала по одному на главную тему: иначе все места займут
+    перепечатки одного решения ЦБ, и агент не увидит остальных тем компании."""
+    return topic_leaders_first(top_events(brief, limit=len(brief.events)))[:limit]
 
 
 def as_source(event: BriefEvent) -> dict:
@@ -406,10 +389,12 @@ def impact(finding: dict | None) -> str:
 
 
 def finding_title(finding: dict, events: list[BriefEvent], brief: Brief) -> str:
-    """Заголовок вывода — тема его событий, как у чернового агента: «Стоимость заёмных денег»."""
-    topics = [topic for event in events for topic in map(brief.topic, event.topic_ids) if topic]
-    if topics:
-        return theme_of(max(topics, key=lambda topic: topic.weight))
+    """Заголовок вывода — главная тема его первого события, как у чернового агента:
+    «Стоимость заёмных денег»."""
+    topics = [brief.topic(event.topic_id) for event in events]
+    topic = next((topic for topic in topics if topic), None)
+    if topic:
+        return theme_of(topic)
     return shorten(finding["explanation"], 80)
 
 

@@ -109,3 +109,36 @@ def test_reasoning_effort_is_explicit_for_cost_control():
             max_tokens=3000,
         ).complete("system", {})
     assert result.data == {"facts": []}
+
+
+class DictCache:
+    def __init__(self) -> None:
+        self.values: dict[str, dict] = {}
+
+    def get(self, key: str) -> dict | None:
+        return self.values.get(key)
+
+    def set(self, key: str, value: dict) -> None:
+        self.values[key] = value
+
+
+def test_same_request_gets_the_same_reply_from_the_cache():
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(200, json=response(json.dumps({"answer": len(calls)})))
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        llm = GatewayLLM(
+            client, api_key="k", base_url="https://example.org", model="m", cache=DictCache()
+        )
+        first = llm.complete("system", {"question": "ставка"})
+        again = llm.complete("system", {"question": "ставка"})
+        other = llm.complete("system", {"question": "курс"})
+
+    assert first == again
+    assert first.data == {"answer": 1}
+    assert other.data == {"answer": 2}
+    assert len(calls) == 2
+    assert json.loads(calls[0].content)["seed"] == json.loads(calls[1].content)["seed"]

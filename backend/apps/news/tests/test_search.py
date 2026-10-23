@@ -149,6 +149,18 @@ def test_found_articles_are_queued_for_text_download(news, source):
     assert Article.objects.get(pk=result.articles[0].id).enrich_priority > 0
 
 
+def test_event_main_topic_is_the_one_that_found_most_of_its_notes(news, source):
+    interfax = raw_article("ЦБ сохранил ключевую ставку 14%", link="https://interfax.ru/1")
+    rbc = raw_article("ЦБ сохранил ключевую ставку на уровне 14%", source="РБК", domain="rbc.ru")
+    source.articles["ключевая ставка ЦБ"] = [interfax, rbc]
+    source.articles["инфляция в России"] = [rbc]
+
+    [event] = search(news, topic_ids=("macro:inflation", "macro:key_rate")).articles
+
+    assert event.topic_ids == ("macro:key_rate", "macro:inflation")
+    assert event.topic_id == "macro:key_rate"
+
+
 def test_article_text_is_returned_only_when_asked(news, source):
     source.articles["ключевая ставка ЦБ"] = [raw_article("ЦБ сохранил ключевую ставку 14%")]
     search(news, topic_ids=("macro:key_rate",))

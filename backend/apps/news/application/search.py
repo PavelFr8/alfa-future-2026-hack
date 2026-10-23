@@ -2,7 +2,7 @@
 
 import time
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -19,6 +19,15 @@ from .loading import TopicLoader
 from .ports import Clock
 
 MAX_ALSO_REPORTED_BY = 5
+# Если две темы нашли поровну заметок о событии, главной считаем более общую: макро, потом
+# торговлю, отрасль, регион и запрос по словам.
+KIND_ORDER = (
+    TopicKind.MACRO,
+    TopicKind.TRADE,
+    TopicKind.INDUSTRY,
+    TopicKind.REGION,
+    TopicKind.QUERY,
+)
 # Ранжируем только самые свежие статьи периода, чтобы не тащить в память весь месяц.
 MAX_CANDIDATES = 1000
 
@@ -81,9 +90,14 @@ class FoundArticle:
     also_reported_by: tuple[Outlet, ...]
     published_at: datetime
     enrich_status: str
-    topic_ids: tuple[str, ...]
+    topic_ids: tuple[str, ...]  # первой идёт главная тема события, см. topic_id
     score: float
     matched_by: tuple[str, ...]
+
+    @property
+    def topic_id(self) -> str:
+        """Главная тема события — та, по которой нашлось больше всего его заметок."""
+        return self.topic_ids[0] if self.topic_ids else ""
 
 
 @dataclass(frozen=True)
@@ -235,7 +249,7 @@ class NewsSearch:
             )
             .distinct()
             .defer("text")
-            .order_by("-published_at")[:MAX_CANDIDATES]
+            .order_by("-published_at", "-id")[:MAX_CANDIDATES]
         )
         links = ArticleTopic.objects.filter(
             article_id__in=[article.pk for article in candidates], topic_id__in=list(match_by_topic)
@@ -248,11 +262,16 @@ class NewsSearch:
         for article in candidates:
             stories[article.cluster_id].append(article)
 
+        # Свежесть считаем от начала часа, а равные оценки различаем по id: в пределах часа
+        # одни и те же новости выстраиваются одинаково для всех компаний и всех запусков.
+        scored_at = now.replace(minute=0, second=0, microsecond=0)
         found = [
-            _describe_story(members, topics_by_article, match_by_topic, now)
+            _describe_story(members, topics_by_article, match_by_topic, scored_at)
             for members in stories.values()
         ]
-        found.sort(key=lambda article: (article.score, article.published_at), reverse=True)
+        found.sort(
+            key=lambda article: (article.score, article.published_at, article.id), reverse=True
+        )
         top = found[: query.limit]
         return _with_text(top) if query.include_text else top
 
@@ -298,12 +317,22 @@ def _describe_story(
     match_by_topic: dict[str, TopicMatch],
     now: datetime,
 ) -> FoundArticle:
-    members.sort(key=lambda article: article.published_at, reverse=True)
+    members.sort(key=lambda article: (article.published_at, article.id), reverse=True)
     main = members[0]
+    # Главная тема — та, по которой нашлось больше всего заметок о событии, а не самая важная
+    # для компании: тогда решение ЦБ у всех компаний — «Ключевая ставка», а не у кого-то
+    # «Розничная торговля». Событие оценивается весом главной темы, поэтому внутри темы
+    # порядок событий у всех компаний один, а вес компании решает, какие темы важнее.
+    found_by = Counter(topic_id for member in members for topic_id in topics_by_article[member.id])
     topic_ids = sorted(
-        {topic_id for member in members for topic_id in topics_by_article[member.id]}
+        found_by,
+        key=lambda topic_id: (
+            -found_by[topic_id],
+            KIND_ORDER.index(match_by_topic[topic_id].spec.kind),
+            topic_id,
+        ),
     )
-    best_match = max((match_by_topic[topic_id] for topic_id in topic_ids), key=lambda m: m.weight)
+    main_match = match_by_topic[topic_ids[0]]
     other_outlets = dict.fromkeys(
         Outlet(member.source_name, member.source_domain)
         for member in members[1:]
@@ -324,13 +353,12 @@ def _describe_story(
         enrich_status=main.enrich_status,
         topic_ids=tuple(topic_ids),
         score=relevance_score(
-            topic_weight=best_match.weight,
+            topic_weight=main_match.weight,
             published_at=main.published_at,
             now=now,
-            source_domain=main.source_domain,
-            cluster_size=len(members),
+            source_domains=[member.source_domain for member in members],
         ),
-        matched_by=best_match.matched_by,
+        matched_by=main_match.matched_by,
     )
 
 

@@ -171,10 +171,10 @@ def top_events(brief: Brief, limit: int = TOP_EVENTS) -> list[BriefEvent]:
     focus_kinds = ROLE_KINDS.get(brief.role, set())
 
     def score(event: BriefEvent) -> float:
-        topics = [brief.topic(topic_id) for topic_id in event.topic_ids]
-        in_focus = any(
-            topic and (topic.id in focus_topics or topic.kind in focus_kinds) for topic in topics
-        )
+        # По главной теме события: тогда поправка поднимает тему целиком, а порядок событий
+        # внутри темы, как и у всех компаний, не меняется.
+        topic = brief.topic(event.topic_id)
+        in_focus = topic is not None and (topic.id in focus_topics or topic.kind in focus_kinds)
         return event.score * (ROLE_BOOST if in_focus else 1.0)
 
     chosen: list[BriefEvent] = []
@@ -191,8 +191,7 @@ def top_events(brief: Brief, limit: int = TOP_EVENTS) -> list[BriefEvent]:
 
 
 def describe_event(event: BriefEvent, brief: Brief) -> dict:
-    topics = [t for t in (brief.topic(topic_id) for topic_id in event.topic_ids) if t]
-    topic = max(topics, key=lambda t: t.weight) if topics else None
+    topic = brief.topic(event.topic_id)
     why = f"{topic.title} — {lower_first(topic.reasons[0])}" if topic and topic.reasons else ""
     return {
         "id": event.id,

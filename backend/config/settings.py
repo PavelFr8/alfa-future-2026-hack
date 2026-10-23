@@ -86,6 +86,18 @@ else:
             },
         }
     }
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    # Ответы модели: тот же запрос получает тот же ответ, и одинаковый бриф даёт одинаковую
+    # сводку. Кэш в памяти процесса; при нескольких процессах подключите общий (Redis, база).
+    # LLM_CACHE_SECONDS=0 — не кэшировать.
+    "llm": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "llm-replies",
+        "TIMEOUT": int(os.environ.get("LLM_CACHE_SECONDS", str(24 * 60 * 60))),
+        "OPTIONS": {"MAX_ENTRIES": 5000},
+    },
+}
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

@@ -24,6 +24,7 @@ from apps.summaries.infrastructure import langgraph_agent
 from apps.summaries.infrastructure.draft_agent import DraftAgent
 from apps.summaries.infrastructure.langgraph_agent import LangGraphAgent
 from apps.summaries.models import Summary
+from apps.summaries.tests.conftest import inline_queue
 
 pytestmark = pytest.mark.django_db
 
@@ -259,7 +260,8 @@ def summary_service(news) -> object:
     return build_runner(
         parser=news,
         agent=LangGraphAgent(),
-        executor=InlineExecutor(),
+        summary_queue=inline_queue(),
+        answer_queue=inline_queue(),
         step_executor=InlineExecutor(),
     )
 

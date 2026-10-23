@@ -4,16 +4,19 @@ from types import SimpleNamespace
 import pytest
 
 from apps.accounts.models import ClientAccount, Role
+from apps.news import container
+from apps.news.config import ParserSettings
 from apps.news.models import Article
 from apps.news.tests.fakes import InlineExecutor, StalledExecutor, raw_article
+from apps.summaries.application import summary_pipeline
 from apps.summaries.application.answer_pipeline import AnswerPipeline
 from apps.summaries.application.brief import BriefTopic
-from apps.summaries.application.runs import RunService, snapshot
+from apps.summaries.application.runs import RunQueue, RunService, snapshot
 from apps.summaries.application.summary_pipeline import SummaryPipeline, pick_events
 from apps.summaries.container import build_runner
 from apps.summaries.infrastructure.draft_agent import DraftAgent
 from apps.summaries.models import Run, Summary
-from apps.summaries.tests.conftest import topic_queries
+from apps.summaries.tests.conftest import inline_queue, topic_queries
 
 pytestmark = pytest.mark.django_db
 
@@ -135,6 +138,37 @@ def test_topic_that_did_not_load_makes_news_step_a_warning(
     assert steps(run)["news"]["detail"] == "1 тема не успела загрузиться"
 
 
+def test_topics_still_searched_but_with_articles_do_not_spoil_the_news_step(
+    clock, source, fetcher, client_user, company_news, monkeypatch
+):
+    monkeypatch.setattr(summary_pipeline, "NEWS_BUDGET_SECONDS", 0.01)
+    start(runner_on(news_parser(source, fetcher, clock, InlineExecutor())), client_user)
+    clock.advance(hours=2)  # темы устарели, но статьи по ним уже есть
+
+    stalled = news_parser(source, fetcher, clock, StalledExecutor())
+    run = start(runner_on(stalled), client_user)
+
+    assert steps(run)["news"]["status"] == "done"
+    assert "поиск ещё идёт" in steps(run)["news"]["detail"]
+
+
+def news_parser(source, fetcher, clock, executor):
+    settings = ParserSettings(search_budget_seconds=0.01)
+    return container.build_parser(
+        source=source, fetcher=fetcher, clock=clock, settings=settings, executor=executor
+    )
+
+
+def runner_on(parser):
+    return build_runner(
+        parser=parser,
+        agent=DraftAgent(),
+        summary_queue=inline_queue(),
+        answer_queue=inline_queue(),
+        step_executor=InlineExecutor(),
+    )
+
+
 def test_no_news_stops_at_news_step_with_clear_error(runner, client_user):
     run = start(runner, client_user)
 
@@ -154,11 +188,20 @@ def test_company_missing_from_dataset_stops_at_profile(runner, django_user_model
     assert run.status == Run.Status.FAILED
 
 
+def stalled_runner(news, runs: StalledExecutor):
+    """Сервис, у которого сводки встают в очередь и ждут, пока тест их не запустит."""
+    return build_runner(
+        parser=news,
+        agent=DraftAgent(),
+        summary_queue=RunQueue(runs, slots=1, announcer=InlineExecutor()),
+        answer_queue=inline_queue(),
+        step_executor=InlineExecutor(),
+    )
+
+
 def test_cancelled_run_stops_before_the_next_step(news, client_user, company_news):
     runs = StalledExecutor()
-    service = build_runner(
-        parser=news, agent=DraftAgent(), executor=runs, step_executor=InlineExecutor()
-    )
+    service = stalled_runner(news, runs)
     run = service.start_summary(client_user, uuid.uuid4())
 
     assert service.cancel(run) is True
@@ -186,7 +229,8 @@ def test_ready_result_wins_over_a_late_cancel(news, client_user, company_news):
     service = RunService(
         summaries=CancelledAtTheFinish(pipeline),
         answers=AnswerPipeline(parser=news, agent=agent),
-        executor=InlineExecutor(),
+        summary_queue=inline_queue(),
+        answer_queue=inline_queue(),
     )
 
     run = start(service, client_user)
@@ -195,11 +239,24 @@ def test_ready_result_wins_over_a_late_cancel(news, client_user, company_news):
     assert run.status == Run.Status.DONE
 
 
+def test_waiting_summaries_see_their_place_in_the_queue(news, client_user, company_news):
+    runs = StalledExecutor()
+    service = stalled_runner(news, runs)
+    first, second, third = (service.start_summary(client_user, uuid.uuid4()) for _ in range(3))
+
+    assert "queue" not in steps(first)
+    assert steps(second)["queue"]["detail"] == "ваша очередь следующая"
+    assert steps(third)["queue"]["detail"] == "перед вами 1 запрос"
+
+    runs.run_all()
+
+    assert steps(second)["queue"]["status"] == "done"
+    assert kinds(third)[-1] == "result"
+
+
 def test_run_closed_while_waiting_in_queue_is_not_executed(news, client_user, company_news):
     runs = StalledExecutor()
-    service = build_runner(
-        parser=news, agent=DraftAgent(), executor=runs, step_executor=InlineExecutor()
-    )
+    service = stalled_runner(news, runs)
     run = service.start_summary(client_user, uuid.uuid4())
     Run.objects.filter(pk=run.pk).update(status=Run.Status.FAILED)
 

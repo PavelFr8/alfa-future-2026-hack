@@ -184,3 +184,13 @@ def test_exposure_uses_full_denominator_and_ignores_unprofiled_bucket():
     assert low["industry:construction"].weight < high["industry:construction"].weight
     assert all("UNPROFILED" not in key for key in low)
     assert "от всего потока" in low["industry:construction"].matched_by[0]
+
+
+def test_counterparty_industry_known_only_by_code_is_not_searched():
+    by_payments = make_profile(
+        snapshot_id="s1", sector_exposure=({"direction": "out", "okved2": "09", "share": "0.5"},)
+    )
+    by_links = make_profile(counterparties=(link("U_9", "99.00", 1_000_000),))
+
+    for profile in (by_payments, by_links):
+        assert [topic for topic in topics_of(profile) if topic.startswith("industry:okved")] == []

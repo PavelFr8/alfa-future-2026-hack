@@ -1,10 +1,12 @@
+import threading
+import time
 from datetime import UTC, date, datetime
 
 import httpx
 import pytest
 
 from apps.news.application.ports import SourceError
-from apps.news.infrastructure.yandex_news import YandexNewsSource, parse_stories
+from apps.news.infrastructure.yandex_news import FirstPagesFirst, YandexNewsSource, parse_stories
 
 MONTH = (date(2026, 9, 21), date(2026, 10, 21))
 
@@ -36,6 +38,11 @@ def source_answering(pages: list[dict], requests: list | None = None) -> YandexN
         return httpx.Response(200, json=pages[int(request.url.params["p"])])
 
     return YandexNewsSource(httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+def found(source: YandexNewsSource, query: str) -> list:
+    """Вся выдача по запросу за месяц, без деления на страницы."""
+    return [article for page in source.pages(query, *MONTH) for article in page]
 
 
 def test_parse_stories_reads_every_note_of_every_story():
@@ -100,12 +107,45 @@ def test_search_pages_back_until_a_whole_page_is_older_than_the_period():
         page(doc("Эту страницу не запрашиваем", "https://site.ru/7", (2026, 9, 1, 9))),
     ]
 
-    articles = source_answering(pages, requests).search("ключевая ставка", *MONTH)
+    articles = found(source_answering(pages, requests), "ключевая ставка")
 
     assert [article.title for article in articles] == ["Сегодня", "Две недели назад", "Ещё в окне"]
     assert len(requests) == 4
     params = requests[0].url.params
     assert (params["text"], params["sortby"], params["ajax"]) == ("ключевая ставка", "date", "1")
+
+
+def test_each_page_is_given_out_before_the_next_one_is_requested():
+    requests = []
+    pages = [
+        page(doc("Сегодня", "https://site.ru/1", (2026, 10, 21, 9))),
+        page(doc("Вчера", "https://site.ru/2", (2026, 10, 20, 9)), has_next=False),
+    ]
+
+    first = next(source_answering(pages, requests).pages("ставка", *MONTH))
+
+    assert [article.title for article in first] == ["Сегодня"]
+    assert len(requests) == 1
+
+
+def test_waiting_requests_for_first_pages_go_before_deeper_ones():
+    gate = FirstPagesFirst(slots=1)
+    order = []
+
+    def ask(page_number: int) -> None:
+        with gate.slot(page_number):
+            order.append(page_number)
+
+    with gate.slot(0):
+        waiting = [threading.Thread(target=ask, args=(number,)) for number in (3, 0, 1)]
+        for thread in waiting:
+            thread.start()
+        while len(gate._queue) < len(waiting):  # пока слот занят, все встают в очередь
+            time.sleep(0.01)
+    for thread in waiting:
+        thread.join(timeout=5)
+
+    assert order == [0, 1, 3]
 
 
 def test_failure_on_a_later_page_keeps_what_was_found():
@@ -118,7 +158,7 @@ def test_failure_on_a_later_page_keeps_what_was_found():
 
     source = YandexNewsSource(httpx.Client(transport=httpx.MockTransport(handler)))
 
-    assert [article.title for article in source.search("ставка", *MONTH)] == ["Свежая"]
+    assert [article.title for article in found(source, "ставка")] == ["Свежая"]
 
 
 EMPTY_PAGE = {"data": {"stories": [], "nextPage": None}}
@@ -139,7 +179,7 @@ def test_empty_first_page_is_asked_again_before_it_is_trusted():
         httpx.Client(transport=httpx.MockTransport(handler)), sleep=pauses.append
     )
 
-    assert [article.title for article in source.search("курс рубля", *MONTH)] == ["Курс рубля"]
+    assert [article.title for article in found(source, "курс рубля")] == ["Курс рубля"]
     assert len(pauses) == 1
 
 
@@ -154,7 +194,7 @@ def test_query_without_news_stays_empty_and_is_not_an_error():
         httpx.Client(transport=httpx.MockTransport(handler)), sleep=lambda _: None
     )
 
-    assert source.search("редкая тема", *MONTH) == []
+    assert found(source, "редкая тема") == []
     assert len(requests) == 2
 
 
@@ -162,7 +202,7 @@ def test_search_stops_when_there_are_no_more_pages():
     requests = []
     pages = [page(doc("Единственная", "https://site.ru/1", (2026, 10, 21, 9)), has_next=False)]
 
-    articles = source_answering(pages, requests).search("ставка", *MONTH)
+    articles = found(source_answering(pages, requests), "ставка")
 
     assert len(articles) == 1
     assert len(requests) == 1
@@ -184,7 +224,7 @@ def test_search_gets_past_login_checks_by_asking_again():
 
     source = YandexNewsSource(httpx.Client(transport=httpx.MockTransport(handler)))
 
-    assert [article.title for article in source.search("ставка", *MONTH)] == ["После SSO"]
+    assert [article.title for article in found(source, "ставка")] == ["После SSO"]
     assert requested_hosts == ["dzen.ru"] * 3
 
 
@@ -199,7 +239,7 @@ def test_captcha_is_a_source_error(captcha):
     source = YandexNewsSource(httpx.Client(transport=httpx.MockTransport(lambda r: captcha)))
 
     with pytest.raises(SourceError, match="капч"):
-        source.search("ставка", *MONTH)
+        found(source, "ставка")
 
 
 def test_unavailable_yandex_is_a_source_error():
@@ -208,7 +248,7 @@ def test_unavailable_yandex_is_a_source_error():
     )
 
     with pytest.raises(SourceError):
-        source.search("ставка", *MONTH)
+        found(source, "ставка")
 
 
 def note_dated(value) -> dict:
@@ -233,7 +273,7 @@ def test_unknown_answer_format_is_a_source_error(payload):
     )
 
     with pytest.raises(SourceError, match="формат"):
-        source.search("ставка", *MONTH)
+        found(source, "ставка")
 
 
 def test_network_error_is_a_source_error():
@@ -243,4 +283,4 @@ def test_network_error_is_a_source_error():
     source = YandexNewsSource(httpx.Client(transport=httpx.MockTransport(handler)))
 
     with pytest.raises(SourceError, match="timed out"):
-        source.search("ставка", *MONTH)
+        found(source, "ставка")

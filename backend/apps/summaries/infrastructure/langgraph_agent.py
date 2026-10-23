@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable
 from datetime import UTC
 
 from agent.container import analysis_runner
+from agent.llm import AgentError
 from agent.orchestrator import Orchestrator
 from agent.tools.company_news import CompanyNewsTools, ResearchContext
 
@@ -64,8 +65,13 @@ class LangGraphAgent:
             reason = "ИИ-агент не нашёл подтверждённых фактов"
         except RunCancelled:
             raise
+        except AgentError as error:
+            # Шлюз недоступен или модель нарушила контракт — сбой внешней системы, а не наш:
+            # трассировка тут ничего не добавит.
+            logger.warning("ИИ-агент не подготовил сводку: %s", error)
+            reason = "ИИ-агент сейчас недоступен"
         except Exception:
-            # Шлюз и модель — внешние: что бы с ними ни случилось, клиент получит сводку.
+            # Что бы ни случилось с графом, клиент получит сводку.
             logger.exception("ИИ-агент не подготовил сводку")
             reason = "ИИ-агент сейчас недоступен"
         return self._draft(brief, progress, reason)
@@ -76,6 +82,8 @@ class LangGraphAgent:
                 return AnswerWriter(configured.llm, progress).answer(question, news)
         except RunCancelled:
             raise
+        except AgentError as error:
+            logger.warning("ИИ-агент не ответил на вопрос: %s", error)
         except Exception:
             # Как и со сводкой: без ответа клиент не останется.
             logger.exception("ИИ-агент не ответил на вопрос")

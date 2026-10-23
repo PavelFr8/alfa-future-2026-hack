@@ -6,15 +6,24 @@ from apps.companies.services import get_profile
 from apps.news.application.ports import FetchedArticle
 from apps.news.domain.catalog import derive_topics
 from apps.news.tests.fakes import InlineExecutor, raw_article
+from apps.summaries.application.runs import RunQueue
 from apps.summaries.container import build_runner, use_runner
 from apps.summaries.infrastructure.draft_agent import DraftAgent
+
+
+def inline_queue() -> RunQueue:
+    return RunQueue(InlineExecutor(), slots=1, announcer=InlineExecutor())
 
 
 @pytest.fixture
 def runner(news):
     """Сервис сводок на фейковом парсере: работа выполняется сразу, внутри запроса."""
     service = build_runner(
-        parser=news, agent=DraftAgent(), executor=InlineExecutor(), step_executor=InlineExecutor()
+        parser=news,
+        agent=DraftAgent(),
+        summary_queue=inline_queue(),
+        answer_queue=inline_queue(),
+        step_executor=InlineExecutor(),
     )
     use_runner(service)
     yield service

@@ -41,6 +41,7 @@ ormsgpack==1.13.0
 packaging==26.3
 psycopg==3.3.6
 psycopg-binary==3.3.6
+psycopg-pool==3.3.3
 pydantic==2.14.1
 pydantic-core==2.50.1
 python-dateutil==2.9.0.post0

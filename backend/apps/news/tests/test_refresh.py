@@ -1,9 +1,11 @@
+from collections.abc import Iterator
 from datetime import date, timedelta
 
 import pytest
 
 from apps.news.application.refresh import RefreshStatus, TopicRefresher
 from apps.news.config import ParserSettings
+from apps.news.domain.articles import RawArticle
 from apps.news.domain.catalog import topic_by_id
 from apps.news.models import Article, Topic
 
@@ -31,6 +33,27 @@ def test_first_refresh_saves_articles_for_the_last_month(news, source, clock):
     assert topic.refreshing_until is None
     assert Article.objects.filter(topics=topic).count() == 2
     assert source.calls == [("ключевая ставка ЦБ", date(2026, 9, 21), date(2026, 10, 21))]
+
+
+class PagedSource:
+    """Перед второй страницей смотрит, что из первой уже лежит в базе."""
+
+    def __init__(self) -> None:
+        self.saved_before_second_page: list[str] = []
+
+    def pages(self, query: str, date_from: date, date_to: date) -> Iterator[list[RawArticle]]:
+        yield [raw_article("Свежая новость", days_ago=1)]
+        self.saved_before_second_page = list(Article.objects.values_list("title", flat=True))
+        yield [raw_article("Новость трёхнедельной давности", days_ago=21)]
+
+
+def test_each_page_is_saved_before_the_next_one_is_requested(db, clock):
+    source = PagedSource()
+
+    outcome = TopicRefresher(source, clock, ParserSettings()).refresh(KEY_RATE)
+
+    assert source.saved_before_second_page == ["Свежая новость"]
+    assert outcome.new_articles == 2
 
 
 def test_fresh_topic_is_not_requested_again(news, source, clock):

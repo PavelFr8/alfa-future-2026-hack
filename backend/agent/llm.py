@@ -8,6 +8,9 @@ import httpx
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableLambda
 
+# Паузы перед повторами: обрыв связи или перегрузка шлюза обычно проходят за секунды.
+RETRY_PAUSES = (1, 4)
+
 
 class AgentError(Exception):
     """Ошибка анализа, пригодная для вывода без ключей и тела ответа провайдера."""
@@ -59,7 +62,7 @@ class GatewayLLM:
 
     def _request(self, prompt) -> Completion:
         messages = prompt.to_messages()
-        for attempt in range(2):
+        for pause in (*RETRY_PAUSES, None):
             try:
                 response = self.client.post(
                     f"{self.base_url}/chat/completions",
@@ -83,13 +86,16 @@ class GatewayLLM:
                         ),
                     },
                 )
-            except httpx.HTTPError:
-                if attempt == 0:
-                    time.sleep(1)
+            except httpx.HTTPError as error:
+                if pause is not None:
+                    time.sleep(pause)
                     continue
-                raise AgentError("LLM-шлюз недоступен или не ответил вовремя.") from None
-            if response.status_code in (429, 502, 503, 504) and attempt == 0:
-                time.sleep(1)
+                # Класс сбоя без текста: в тексте бывают адрес шлюза и куски запроса.
+                raise AgentError(
+                    f"LLM-шлюз недоступен или не ответил вовремя ({type(error).__name__})."
+                ) from None
+            if response.status_code in (429, 502, 503, 504) and pause is not None:
+                time.sleep(pause)
                 continue
             if response.is_error:
                 raise AgentError(f"LLM-шлюз вернул HTTP {response.status_code}.")

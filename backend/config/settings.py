@@ -74,7 +74,16 @@ else:
             "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
             "PORT": os.environ.get("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": 0,
-            "OPTIONS": {"connect_timeout": 5},
+            "OPTIONS": {
+                "connect_timeout": 5,
+                # Пул: поток берёт соединение на время работы с базой и возвращает, а не
+                # открывает новое. Размер — на процесс: потоки загрузки тем, сводок, запросов.
+                "pool": {
+                    "min_size": 2,
+                    "max_size": int(os.environ.get("DB_POOL_SIZE", "60")),
+                    "timeout": 10,
+                },
+            },
         }
     }
 AUTH_PASSWORD_VALIDATORS = [

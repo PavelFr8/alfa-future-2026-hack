@@ -39,6 +39,7 @@ class RunProgress:
         self._seq = run.events.count()
         self._lock = threading.Lock()
         self._started: dict[str, float] = {}
+        self._last_steps: dict[str, dict] = {}
 
     def emit(self, kind: str, data: dict) -> None:
         with self._lock:
@@ -56,8 +57,12 @@ class RunProgress:
             RunEvent.objects.create(run_id=self.run.pk, seq=self._seq, kind=kind, data=data)
 
     def step(self, step_id: str, status: StepStatus, title: str, detail: str = "", **extra) -> None:
-        """Один шаг можно присылать много раз: фронт обновляет его строку, а не добавляет новую."""
+        """Один шаг можно присылать много раз: фронт обновляет его строку, а не добавляет новую.
+        Повтор без изменений не пишется: счётчики поиска обновляются каждую секунду."""
         data = {"id": step_id, "status": status, "title": title, "detail": detail, **extra}
+        if self._last_steps.get(step_id) == data:
+            return
+        self._last_steps[step_id] = dict(data)
         if status is StepStatus.RUNNING:
             self._started.setdefault(step_id, time.monotonic())
         elif step_id in self._started:

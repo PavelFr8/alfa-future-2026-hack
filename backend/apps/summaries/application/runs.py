@@ -1,10 +1,12 @@
 """Работы агента: запуск в фоне, повтор по request_id, остановка, итог шагов для истории."""
 
 import logging
+import threading
 import uuid
 from collections.abc import Callable
 from concurrent.futures import Executor
 from datetime import timedelta
+from functools import partial
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -13,6 +15,7 @@ from ..models import Message, Run, RunEvent, Summary
 from .answer_pipeline import AnswerPipeline
 from .progress import RunCancelled, RunProgress, StepFailed, StepStatus
 from .summary_pipeline import SummaryPipeline
+from .wording import count
 
 logger = logging.getLogger(__name__)
 
@@ -20,21 +23,95 @@ TERMINAL_EVENTS = frozenset({"result", "error", "cancelled"})
 GENERIC_ERROR = "Что-то пошло не так. Попробуйте ещё раз."
 # Работа без новых событий дольше этого считается оборванной: например, перезапустили сервер.
 STALL_TIMEOUT = timedelta(minutes=5)
+# Ждущая в очереди работа молчит, пока впереди идут чужие сводки, — даём ей больше времени.
+QUEUE_STALL_TIMEOUT = timedelta(minutes=30)
 # Остановленная работа сама пишет итоговое событие на следующем шаге; если за минуту
 # не написала, её процесса уже нет, и событие пишет тот, кто читает стрим.
 CANCEL_GRACE = timedelta(minutes=1)
 CANCELLED_MESSAGE = "Остановлено по вашей просьбе."
+QUEUE_WORDS = ("запрос", "запроса", "запросов")
 
 Work = Callable[[Run, RunProgress], dict]
 
 
+class RunQueue:
+    """Пул потоков для работ одного вида. Кто ждёт свободного потока, видит своё место.
+
+    Места пишет отдельный поток announcer: по порядку, только изменившиеся и не задерживая
+    запрос клиента. Работу, которая ждёт в очереди, стрим закрывает как оборванную не через
+    пять минут тишины, а через полчаса (QUEUE_STALL_TIMEOUT).
+    """
+
+    def __init__(self, executor: Executor, slots: int, announcer: Executor) -> None:
+        self._executor = executor
+        self._slots = slots
+        self._announcer = announcer
+        self._lock = threading.Lock()
+        self._waiting: list[str] = []
+        self._running = 0
+        self._told: dict[str, int] = {}  # сколько работ впереди мы назвали каждой ждущей
+
+    def submit(self, run_id: str, task: Callable[[], None]) -> None:
+        with self._lock:
+            self._waiting.append(run_id)
+            self._announce_places()
+        self._executor.submit(self._start, run_id, task)
+
+    def _start(self, run_id: str, task: Callable[[], None]) -> None:
+        with self._lock:
+            self._waiting.remove(run_id)
+            self._running += 1
+        try:
+            with self._lock:
+                if self._told.pop(run_id, None) is not None:
+                    self._announce(run_id, StepStatus.DONE, "Очередь подошла")
+                self._announce_places()
+            task()
+        finally:
+            with self._lock:
+                self._running -= 1
+
+    def _announce_places(self) -> None:
+        """Сообщает ждущим работам, сколько работ впереди, если это изменилось. Тех, кому
+        сейчас достанется свободный поток, не трогает: они не ждут. Зовётся под замком."""
+        free = self._slots - self._running
+        for at, run_id in enumerate(self._waiting):
+            ahead = at - free
+            if ahead < 0 or self._told.get(run_id) == ahead:
+                continue
+            self._told[run_id] = ahead
+            detail = (
+                f"перед вами {count(ahead, *QUEUE_WORDS)}" if ahead else "ваша очередь следующая"
+            )
+            self._announce(run_id, StepStatus.RUNNING, "Жду своей очереди", detail)
+
+    def _announce(self, run_id: str, status: StepStatus, title: str, detail: str = "") -> None:
+        self._announcer.submit(_queue_step, run_id, status, title, detail)
+
+
+def _queue_step(run_id: str, status: StepStatus, title: str, detail: str = "") -> None:
+    """Пишет шаг queue. Сбой здесь не должен ломать очередь, поэтому он уходит только в лог."""
+    try:
+        run = Run.objects.filter(pk=run_id).first()
+        if run is not None:
+            RunProgress(run).step("queue", status, title, detail)
+    except Exception:
+        logger.exception("Не удалось сообщить работе %s её место в очереди", run_id)
+
+
 class RunService:
     def __init__(
-        self, *, summaries: SummaryPipeline, answers: AnswerPipeline, executor: Executor
+        self,
+        *,
+        summaries: SummaryPipeline,
+        answers: AnswerPipeline,
+        summary_queue: RunQueue,
+        answer_queue: RunQueue,
     ) -> None:
         self._summaries = summaries
         self._answers = answers
-        self._executor = executor
+        self._summary_queue = summary_queue
+        self._answer_queue = answer_queue
 
     def start_summary(self, user, request_id: uuid.UUID) -> Run:
         existing = Run.objects.filter(user=user, request_id=request_id).first()
@@ -53,7 +130,7 @@ class RunService:
         except IntegrityError:
             # Тот же запрос пришёл дважды одновременно: отдаём работу, которую создал первый.
             return Run.objects.get(user=user, request_id=request_id)
-        self._executor.submit(self._execute, run.pk, self._summaries.run)
+        self._summary_queue.submit(run.pk, partial(self._execute, run.pk, self._summaries.run))
         return run
 
     def ask(self, user, summary: Summary, request_id: uuid.UUID, text: str) -> Run:
@@ -71,7 +148,7 @@ class RunService:
                 self._announce(run)
         except IntegrityError:
             return Run.objects.get(user=user, request_id=request_id)
-        self._executor.submit(self._execute, run.pk, self._answers.run)
+        self._answer_queue.submit(run.pk, partial(self._execute, run.pk, self._answers.run))
         return run
 
     def cancel(self, run: Run) -> bool:
@@ -139,7 +216,8 @@ def close_if_abandoned(run_id: str) -> RunEvent | None:
             return None
         last = run.events.order_by("-seq").first()
         quiet = timezone.now() - last.created_at if last else STALL_TIMEOUT
-        if run.status == Run.Status.RUNNING and quiet >= STALL_TIMEOUT:
+        stall_timeout = QUEUE_STALL_TIMEOUT if _waits_in_queue(last) else STALL_TIMEOUT
+        if run.status == Run.Status.RUNNING and quiet >= stall_timeout:
             run.status, run.finished_at = Run.Status.FAILED, timezone.now()
             run.save(update_fields=["status", "finished_at"])
             kind = "error"
@@ -151,6 +229,15 @@ def close_if_abandoned(run_id: str) -> RunEvent | None:
         return RunEvent.objects.create(
             run=run, seq=(last.seq if last else 0) + 1, kind=kind, data=data
         )
+
+
+def _waits_in_queue(last: RunEvent | None) -> bool:
+    return (
+        last is not None
+        and last.kind == "step"
+        and last.data.get("id") == "queue"
+        and last.data.get("status") == StepStatus.RUNNING
+    )
 
 
 def snapshot(run: Run) -> dict:

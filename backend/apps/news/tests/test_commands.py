@@ -74,13 +74,14 @@ def test_worker_warms_up_cache_when_enabled(db, clock, source, fetcher, data_dir
     assert Topic.objects.get(pk="macro:key_rate").fetched_at == clock.now()
 
 
-def test_warmup_command_reports_every_topic(news, source, sample_companies):
+def test_warmup_command_reports_loaded_topics_and_a_summary(news, source, sample_companies):
     source.articles["ключевая ставка ЦБ"] = [raw_article("ЦБ сохранил ключевую ставку 14%")]
 
-    output = run("news_warmup", industries=1, countries=1)
+    output = run("news_warmup")
 
     assert "macro:key_rate: refreshed, новых статей 1" in output
     assert "trade:azerbaydzhan" in output
+    assert "Готово: тем" in output
 
 
 def test_worker_leaves_heartbeat_and_cleans_old_data(news, data_dir, tmp_path, monkeypatch):

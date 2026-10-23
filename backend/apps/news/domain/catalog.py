@@ -155,11 +155,19 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", latin).strip("-")
 
 
-def industry_topic(okved_code: str, okved_name: str) -> TopicSpec:
+def catalog_industry(okved_code: str) -> TopicSpec | None:
+    """Отрасль из словаря по группе или разделу ОКВЭД; None, если в словаре её нет."""
     for key in (okved_code[:4], okved_code[:2]):
         if key in INDUSTRIES:
             slug, title, queries = INDUSTRIES[key]
             return TopicSpec(f"industry:{slug}", TopicKind.INDUSTRY, title, queries)
+    return None
+
+
+def industry_topic(okved_code: str, okved_name: str) -> TopicSpec:
+    known = catalog_industry(okved_code)
+    if known is not None:
+        return known
     # Раздела нет в словаре — ищем по самому названию вида деятельности. Id берём по полному
     # коду: у разных кодов одного раздела разные названия, и тема не должна их перетирать.
     words = [word for word in okved_name.lower().split() if len(word) > 2]
@@ -327,8 +335,8 @@ def _counterparty_topics(profile: CompanyProfile, skip: set[str]) -> list[TopicM
         for exposure in profile.sector_exposure:
             if exposure["okved2"] == "__UNPROFILED__":
                 continue
-            spec = industry_topic(exposure["okved2"], "")
-            if spec.id in skip:
+            spec = _counterparty_industry(exposure["okved2"])
+            if spec is None or spec.id in skip:
                 continue
             share = float(exposure["share"])
             reason = (
@@ -350,8 +358,8 @@ def _counterparty_topics(profile: CompanyProfile, skip: set[str]) -> list[TopicM
     for link in sorted(profile.counterparties, key=lambda link: link.amount, reverse=True):
         if not link.okved_code:
             continue
-        spec = industry_topic(link.okved_code, link.okved_name)
-        if spec.id in seen:
+        spec = _counterparty_industry(link.okved_code, link.okved_name)
+        if spec is None or spec.id in seen:
             continue
         seen.add(spec.id)
         reason = f"контрагент {link.company_id} ({link.role}), ОКВЭД {link.okved_code}"
@@ -359,3 +367,12 @@ def _counterparty_topics(profile: CompanyProfile, skip: set[str]) -> list[TopicM
         if len(topics) == MAX_COUNTERPARTY_INDUSTRIES:
             break
     return topics
+
+
+def _counterparty_industry(okved_code: str, okved_name: str = "") -> TopicSpec | None:
+    """Отрасль контрагента. Если её нет в словаре и нет названия, искать нечем: по голому
+    коду ОКВЭД («09») Яндекс находит что угодно."""
+    known = catalog_industry(okved_code)
+    if known is None and okved_name:
+        return industry_topic(okved_code, okved_name)
+    return known

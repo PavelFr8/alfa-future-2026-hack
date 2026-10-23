@@ -11,6 +11,8 @@ x-backend: &backend
 services:
   db:
     image: postgres:17-bookworm
+    # У каждого процесса backend и worker свой пул до DB_POOL_SIZE соединений.
+    command: ["postgres", "-c", "max_connections=200"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Copy .env.example to .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}

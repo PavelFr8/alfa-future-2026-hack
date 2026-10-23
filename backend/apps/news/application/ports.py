@@ -1,5 +1,6 @@
 """Что сценариям парсера нужно от внешнего мира. Реализации — в infrastructure, фейки — в тестах."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol
@@ -22,7 +23,9 @@ class FetchedArticle:
 
 
 class NewsSource(Protocol):
-    def search(self, query: str, date_from: date, date_to: date) -> list[RawArticle]: ...
+    def pages(self, query: str, date_from: date, date_to: date) -> Iterator[list[RawArticle]]:
+        """Выдача по запросу, страница за страницей, от свежих заметок к старым."""
+        ...
 
 
 class ArticleFetcher(Protocol):

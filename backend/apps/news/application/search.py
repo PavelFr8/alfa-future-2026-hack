@@ -1,11 +1,9 @@
 """Поиск новостей для компании, тем или ключевых слов — главный сценарий парсера."""
 
-import logging
 import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
-from concurrent.futures import Executor, wait
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
@@ -17,10 +15,8 @@ from ..domain.catalog import derive_topics, keyword_topic, topic_by_id
 from ..domain.ranking import relevance_score
 from ..domain.topics import Freshness, TopicKind, TopicMatch, TopicSpec, freshness
 from ..models import Article, ArticleTopic, ToolCall, Topic
+from .loading import TopicLoader
 from .ports import Clock
-from .refresh import RefreshStatus, TopicRefresher
-
-logger = logging.getLogger(__name__)
 
 MAX_ALSO_REPORTED_BY = 5
 # Ранжируем только самые свежие статьи периода, чтобы не тащить в память весь месяц.
@@ -107,14 +103,12 @@ class NewsSearch:
     def __init__(
         self,
         *,
-        refresher: TopicRefresher,
-        executor: Executor,
+        loader: TopicLoader,
         clock: Clock,
         settings: ParserSettings,
         get_profile: Callable[[str], CompanyProfile | None],
     ) -> None:
-        self._refresher = refresher
-        self._executor = executor
+        self._loader = loader
         self._clock = clock
         self._settings = settings
         self._get_profile = get_profile
@@ -206,21 +200,8 @@ class NewsSearch:
             if freshness(fetched.get(match.spec.id), now, self._settings.topic_ttl)
             is not Freshness.FRESH
         ]
-        futures = {self._executor.submit(self._refresher.refresh, spec): spec.id for spec in stale}
-        done, not_done = wait(futures, timeout=wait_seconds)
-
-        pending = {futures[future] for future in not_done}
-        failed = set()
-        for future in done:
-            topic_id = futures[future]
-            if future.exception():
-                logger.error("Тема %s упала при загрузке", topic_id, exc_info=future.exception())
-                failed.add(topic_id)
-            elif future.result().status is RefreshStatus.BUSY:
-                pending.add(topic_id)  # её прямо сейчас грузит другой запрос или worker
-            elif future.result().status is RefreshStatus.FAILED:
-                failed.add(topic_id)
-        return {spec.id for spec in stale}, pending, failed
+        report = self._loader.load(stale, wait_seconds)
+        return {spec.id for spec in stale}, set(report.pending), set(report.failed)
 
     def oldest_allowed_date(self) -> date:
         """Самый ранний день, за который у парсера есть новости (по местному времени)."""

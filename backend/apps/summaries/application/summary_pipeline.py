@@ -9,13 +9,13 @@ from concurrent.futures import Executor, as_completed
 from concurrent.futures import TimeoutError as WaitTimeout
 from datetime import date, datetime, timedelta
 
-from django.db.models import Count, Min
+from django.db.models import Count, Min, Q
 from django.db.models.functions import TruncDate
 
 from apps.accounts.models import Role
 from apps.companies.domain import CompanyProfile
 from apps.companies.services import get_profile
-from apps.news.application.refresh import RefreshStatus
+from apps.news.application.loading import LoadReport
 from apps.news.application.search import FoundArticle, SearchQuery
 from apps.news.container import NewsParser
 from apps.news.domain.articles import EnrichStatus
@@ -56,9 +56,9 @@ class SummaryPipeline:
         summary = run.summary
         profile = self._profile(summary, progress)
         matches, topics = self._topics(summary, progress)
-        articles, outlets = self._news(matches, progress)
+        articles, outlets, still_loading = self._news(matches, progress)
         # Считаем сразу после поиска, чтобы цифры графиков совпали со статистикой сводки.
-        coverage = self._coverage_details(topics)
+        coverage = self._coverage_details(topics, still_loading)
         stories = self._events(summary, progress)
         chosen = pick_events(stories, topics, EVENTS_FOR_AGENT)
         texts = self._reading(chosen, progress)
@@ -141,8 +141,13 @@ class SummaryPipeline:
         )
         return matches, topics
 
-    def _news(self, matches: list[TopicMatch], progress: RunProgress) -> tuple[int, int]:
-        """Догружает устаревшие темы и рассказывает, сколько статей уже нашлось."""
+    def _news(
+        self, matches: list[TopicMatch], progress: RunProgress
+    ) -> tuple[int, int, frozenset[str]]:
+        """Догружает устаревшие темы и рассказывает, сколько статей уже нашлось.
+
+        Возвращает число статей, изданий и темы, которые к сроку ещё грузятся.
+        """
         progress.check_cancelled()
         topic_ids = [match.spec.id for match in matches]
         now = self._parser.clock.now()
@@ -156,18 +161,14 @@ class SummaryPipeline:
         cached = len(matches) - len(stale)
         self._report_search(progress, topic_ids, done=cached)
 
-        futures = {self._executor.submit(self._parser.refresher.refresh, s): s.id for s in stale}
-        unfinished, failed = set(futures.values()), set()
-        try:
-            for future in as_completed(futures, timeout=NEWS_BUDGET_SECONDS):
-                unfinished.discard(futures[future])
-                if future.exception() or future.result().status is RefreshStatus.FAILED:
-                    failed.add(futures[future])
-                progress.check_cancelled()
-                self._report_search(progress, topic_ids, done=len(matches) - len(unfinished))
-        except WaitTimeout:
-            pass  # оставшиеся темы догрузятся в фоне и попадут в следующую сводку
-        return self._finish_search(progress, topic_ids, cached, missing=failed | unfinished)
+        def loaded(done: int) -> None:
+            progress.check_cancelled()
+            self._report_search(progress, topic_ids, done=cached + done)
+
+        # Что не успело к сроку, догрузится в фоне и попадёт в следующую сводку.
+        report = self._parser.loader.load(stale, NEWS_BUDGET_SECONDS, on_progress=loaded)
+        articles, outlets = self._finish_search(progress, topic_ids, cached, report)
+        return articles, outlets, report.pending
 
     def _report_search(self, progress: RunProgress, topic_ids: list[str], done: int) -> None:
         articles, outlets = self._coverage(topic_ids)
@@ -182,7 +183,7 @@ class SummaryPipeline:
         )
 
     def _finish_search(
-        self, progress: RunProgress, topic_ids: list[str], cached: int, missing: set[str]
+        self, progress: RunProgress, topic_ids: list[str], cached: int, report: LoadReport
     ) -> tuple[int, int]:
         articles, outlets = self._coverage(topic_ids)
         if not articles:
@@ -190,11 +191,23 @@ class SummaryPipeline:
         problems = []
         if self._parser.using_backup_source:
             problems.append("Яндекс Новости недоступны — взяты ленты изданий за последние сутки")
-        if missing:
-            late = count(len(missing), "тема не успела", "темы не успели", "тем не успели")
-            problems.append(f"{late} загрузиться")
+        # Тема, которую уже грузили раньше или по которой к сроку есть статьи, — не беда:
+        # свежее догрузится в фоне.
+        searching = set(
+            Topic.objects.filter(pk__in=report.pending)
+            .filter(Q(fetched_at__isnull=False) | Q(articles__isnull=False))
+            .values_list("pk", flat=True)
+            .distinct()
+        )
+        late = len(report.failed) + len(report.pending - searching)
+        if late:
+            problems.append(
+                f"{count(late, 'тема не успела', 'темы не успели', 'тем не успели')} загрузиться"
+            )
         window = count(self._parser.settings.window_days, "день", "дня", "дней")
         detail = f"за {window}" + (f" · {cached} из кэша" if cached else "")
+        if searching:
+            detail += f" · по {count(len(searching), 'теме', 'темам', 'темам')} поиск ещё идёт"
         progress.step(
             "news",
             StepStatus.WARNING if problems else StepStatus.DONE,
@@ -221,7 +234,9 @@ class SummaryPipeline:
             .values_list("source_name", "articles")
         )
 
-    def _coverage_details(self, topics: tuple[BriefTopic, ...]) -> dict:
+    def _coverage_details(
+        self, topics: tuple[BriefTopic, ...], still_loading: frozenset[str]
+    ) -> dict:
         """Цифры для графиков: сколько статей выходило по дням, сколько разных сюжетов
         по каждой теме и в каких изданиях."""
         topic_ids = [topic.id for topic in topics]
@@ -259,12 +274,12 @@ class SummaryPipeline:
             )
         first = start.date()
         days = [first + timedelta(days=n) for n in range((self._today() - first).days + 1)]
-        # Темы, упёршиеся в глубину поиска, начинаются позже периода: до их первой статьи
-        # данные по дням неполные, и график должен это показать.
+        # Темы, упёршиеся в глубину поиска или ещё не догруженные, начинаются позже периода:
+        # до их первой статьи данные по дням неполные, и график должен это показать.
         cut_off = [
             row["oldest"].astimezone(timezone).date()
-            for row in per_topic.values()
-            if row["articles"] >= SEARCH_DEPTH
+            for topic_id, row in per_topic.items()
+            if row["articles"] >= SEARCH_DEPTH or topic_id in still_loading
         ]
         complete_from = max(cut_off, default=first)
         outlets = [(name, n) for name, n in self._outlet_counts(topic_ids) if name]

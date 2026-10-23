@@ -75,7 +75,7 @@ def test_transient_failure_has_bounded_retry(monkeypatch):
             GatewayLLM(
                 client, api_key="secret", base_url="https://example.org", model="m"
             ).complete("system", {})
-    assert len(calls) == 2
+    assert len(calls) == 3
 
 
 def test_network_failure_is_sanitized(monkeypatch):

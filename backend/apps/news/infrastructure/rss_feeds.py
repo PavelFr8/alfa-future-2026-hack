@@ -8,7 +8,7 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from urllib.parse import urlsplit
@@ -55,6 +55,10 @@ class RssFeedsSource:
         self._items: list[tuple[RawArticle, frozenset[str]]] = []
         self._loaded_at: float | None = None
         self._failed_at: float | None = None
+
+    def pages(self, query: str, date_from: date, date_to: date) -> Iterator[list[RawArticle]]:
+        # Ленты не листаются: всё, что в них нашлось, — одна страница.
+        yield self.search(query, date_from, date_to)
 
     def search(self, query: str, date_from: date, date_to: date) -> list[RawArticle]:
         wanted = title_tokens(query)

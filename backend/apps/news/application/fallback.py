@@ -1,6 +1,6 @@
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import date
 
 from ..domain.articles import RawArticle
@@ -30,11 +30,18 @@ class FallbackSource:
     def using_backup(self) -> bool:
         return self._monotonic() < self._primary_down_until
 
-    def search(self, query: str, date_from: date, date_to: date) -> list[RawArticle]:
+    def pages(self, query: str, date_from: date, date_to: date) -> Iterator[list[RawArticle]]:
         if self._monotonic() >= self._primary_down_until:
             try:
-                return self._primary.search(query, date_from, date_to)
+                # Недоступность видна по первой странице; сбой на следующих основной источник
+                # переживает сам и просто отдаёт меньше страниц.
+                pages = self._primary.pages(query, date_from, date_to)
+                first = next(pages, [])
             except SourceError as error:
                 self._primary_down_until = self._monotonic() + PRIMARY_COOLDOWN_SECONDS
                 logger.warning("Основной источник недоступен, переключаюсь на запасной: %s", error)
-        return self._backup.search(query, date_from, date_to)
+            else:
+                yield first
+                yield from pages
+                return
+        yield from self._backup.pages(query, date_from, date_to)

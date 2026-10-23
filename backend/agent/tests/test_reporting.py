@@ -126,7 +126,7 @@ def test_bundle_contains_all_files_hashes_and_zip_and_refuses_overwrite(tmp_path
     report = analysis()
     result = save_bundle(report, tmp_path)
     directory = Path(result["directory"])
-    manifest = json.loads((directory / "manifest.json").read_text())
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     assert {
         "analysis.json",
         "final_report.html",
@@ -154,7 +154,7 @@ def test_saved_report_can_be_published_offline_without_llm(monkeypatch, tmp_path
     call_command("publish_analysis", str(source), offline=True, output_dir=tmp_path / "out")
     html = list((tmp_path / "out").rglob("final_report.html"))
     assert len(html) == 1
-    assert "Фактчек" in html[0].read_text()
+    assert "Фактчек" in html[0].read_text(encoding="utf-8")
 
 
 def test_invalid_single_editorial_section_does_not_discard_valid_sections():

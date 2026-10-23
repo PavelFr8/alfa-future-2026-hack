@@ -33,7 +33,7 @@ def main():
             ],
             check=True,
         )
-    checks = json.loads((output / "feature_checks_final.json").read_text())
+    checks = json.loads((output / "feature_checks_final.json").read_text(encoding="utf-8"))
     required = (
         "group_internal_in_equals_out",
         "group_known_external_in_equals_out",
@@ -51,7 +51,9 @@ def main():
                 "bytes": path.stat().st_size,
                 "sha256": hashlib.file_digest(stream, "sha256").hexdigest(),
             }
-    (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+    (output / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     print(f"Результаты и manifest: {output}")
 
 

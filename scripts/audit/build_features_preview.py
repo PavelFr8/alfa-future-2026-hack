@@ -249,7 +249,9 @@ checks = {
     "groups_with_only_technical_members": int(G.member_count_observed.eq(0).sum()),
     "country_values_distinct": len(set(v for vs in countries for v in vs)),
 }
-(OUT / "feature_checks_final.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2))
+(OUT / "feature_checks_final.json").write_text(
+    json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8"
+)
 print(json.dumps(checks, ensure_ascii=False, indent=2))
 
 summary = {
@@ -267,5 +269,7 @@ summary = {
         (F.group_is_large_group.fillna(False) & ~F.observed_activity).sum()
     ),
 }
-(OUT / "business_rules_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2))
+(OUT / "business_rules_summary.json").write_text(
+    json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+)
 print(json.dumps(summary, ensure_ascii=False, indent=2))

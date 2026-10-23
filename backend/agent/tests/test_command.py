@@ -38,7 +38,8 @@ def test_command_outputs_json_and_can_save_report(monkeypatch, tmp_path):
     output = tmp_path / "report.json"
     call_command("analyze_company", "U_1", output=output, stdout=StringIO(), stderr=StringIO())
     assert (
-        json.loads(output.read_text())["facts"][0]["statement"] == RESEARCH["facts"][0]["statement"]
+        json.loads(output.read_text(encoding="utf-8"))["facts"][0]["statement"]
+        == RESEARCH["facts"][0]["statement"]
     )
 
 

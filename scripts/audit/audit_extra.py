@@ -142,4 +142,6 @@ put(
         "beneficiary_bad": int((~P.BENEFICIARY.str.fullmatch(r"U_\d+")).sum()),
     },
 )
-(OUT / "audit_extra.json").write_text(json.dumps(R, ensure_ascii=False, indent=2, default=str))
+(OUT / "audit_extra.json").write_text(
+    json.dumps(R, ensure_ascii=False, indent=2, default=str), encoding="utf-8"
+)

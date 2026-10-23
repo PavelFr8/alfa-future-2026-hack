@@ -107,8 +107,8 @@ def import_snapshot(raw_dir: Path, features_dir: Path) -> Snapshot:
     paths.update({name: features_dir / name for name in FEATURE_FILES})
     paths.update({name: features_dir / name for name in ("manifest.json", "audit_summary.json")})
     hashes = {name: digest(path) for name, path in paths.items()}
-    manifest = json.loads(paths["manifest.json"].read_text())
-    summary = json.loads(paths["audit_summary.json"].read_text())
+    manifest = json.loads(paths["manifest.json"].read_text(encoding="utf-8"))
+    summary = json.loads(paths["audit_summary.json"].read_text(encoding="utf-8"))
     for name in (*FEATURE_FILES, "audit_summary.json"):
         require(hashes[name] == manifest[name]["sha256"], f"Не совпал хеш {name}")
     for name in RAW_FILES:

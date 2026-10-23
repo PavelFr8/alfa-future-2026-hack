@@ -9,13 +9,16 @@ export function TeamPage() {
     <main className="team-page page-arrive" tabIndex={-1}>
       <section className="team-hero">
         <div className="hero-copy">
-          <p className="hero-eyebrow">Команда проекта «Анализ бизнеса»</p>
+          <div className="hero-caption"><p className="hero-eyebrow">Решение кейса Хакатон Альфа<br/>«Новостная аналитика для принятия бизнес-решений» от команды</p></div>
           <h1><span>Весьма</span><span>крутые парни</span></h1>
           <p className="hero-description">Новости, риски и возможности для вашей компании.<br className="desktop-break"/> Прямо в Альфе.</p>
           <section className="hero-team" aria-labelledby="team-heading">
             <h2 id="team-heading" className="visually-hidden">Команда</h2>
             <div className="team-member-list">
-              {TEAM.members.map((name, index) => <div className="team-person" key={name} style={{ '--person-index': index }}><h3>{name}</h3></div>)}
+              {TEAM.members.map(({ name, role }, index) => <div className="team-person" key={name} style={{ '--person-index': index }}>
+                <h3>{name}</h3>
+                <p className="team-person-role">{role}</p>
+              </div>)}
             </div>
           </section>
           <a href="#choose" className="button primary hero-cta">Посмотреть проект</a>

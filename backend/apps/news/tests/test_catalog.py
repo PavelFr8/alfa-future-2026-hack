@@ -2,11 +2,17 @@ import pytest
 
 from apps.companies.domain import CompanyProfile, CounterpartyLink, CounterpartyRole
 from apps.news.domain.catalog import (
+    INDUSTRIES,
+    MACRO_TOPICS,
+    catalog_industry,
     derive_topics,
     describe_reason,
     industry_topic,
     keyword_topic,
+    known_topic,
+    region_topic,
     topic_by_id,
+    trade_topic,
 )
 
 
@@ -194,3 +200,73 @@ def test_counterparty_industry_known_only_by_code_is_not_searched():
 
     for profile in (by_payments, by_links):
         assert [topic for topic in topics_of(profile) if topic.startswith("industry:okved")] == []
+
+
+@pytest.mark.parametrize(
+    ("okved_code", "topic_id"),
+    [
+        ("10.71.1", "industry:bakery"),
+        ("10.11", "industry:food"),
+        ("07.29.41", "industry:gold"),
+        ("47.71", "industry:apparel_retail"),
+        ("47.11", "industry:retail"),
+        ("28.92", "industry:mining_machinery"),
+        ("32.50", "industry:medical_devices"),
+        ("90.01", "industry:performing_arts"),
+    ],
+)
+def test_industry_is_found_by_the_most_precise_okved_key(okved_code, topic_id):
+    assert industry_topic(okved_code, "").id == topic_id
+
+
+def test_every_catalog_topic_knows_how_to_recognise_its_news_by_title():
+    industries = [catalog_industry(okved_code) for okved_code in INDUSTRIES]
+    topics = [*MACRO_TOPICS.values(), *industries]
+
+    assert len({topic.id for topic in industries}) == len(INDUSTRIES)
+    assert all(topic.queries and topic.title_words for topic in topics)
+    assert topic_by_id("industry:bakery").title_words == catalog_industry("10.71").title_words
+
+
+@pytest.mark.parametrize(
+    ("title", "about"),
+    [
+        ("ЦБ сохранил ключевую ставку 14%", True),
+        ("Банк России оставил ставку без изменений", True),
+        ("Ozon запустил доставку за час", False),  # «ставк» внутри «доставку» не считается
+        ("Губернатор поздравил пищевиков", False),
+    ],
+)
+def test_title_is_about_a_topic_only_if_a_topic_word_starts_one_of_its_words(title, about):
+    assert MACRO_TOPICS["macro:key_rate"].covers(title) is about
+
+
+def test_topic_without_title_words_takes_everything_the_source_found():
+    assert keyword_topic("экспорт сахара").covers("Любой заголовок") is True
+
+
+@pytest.mark.parametrize(
+    ("topic", "title", "about"),
+    [
+        (trade_topic("КИТАЙ"), "Китайские производители снизили цены", True),
+        (trade_topic("ЛИТВА"), "Литовские порты потеряли транзит", True),
+        (trade_topic("ЛИТВА"), "В Молдавии фермеры потребовали ограничить импорт зерна", False),
+        (trade_topic("ТУРЦИЯ"), "Турецкий экспорт вырос на 5%", True),
+        (trade_topic("АВСТРИЯ"), "Австралия подняла пошлины", False),
+        (region_topic("Новосибирская область"), "В Новосибирске открылся завод", True),
+        (region_topic("Омская область"), "Омский НПЗ нарастил переработку", True),
+        (region_topic("Ивановская область"), "Иванов назначен министром", False),
+        (region_topic("Коми (Республика)"), "Комитет Госдумы одобрил закон", False),
+    ],
+)
+def test_country_and_region_are_recognised_in_titles(topic, title, about):
+    assert topic.covers(title) is about
+
+
+def test_saved_country_and_region_topics_are_restored_from_their_titles():
+    china = trade_topic("КИТАЙ")
+    moscow = region_topic("Москва")
+
+    assert known_topic(china.id, "trade", china.title) == china
+    assert known_topic(moscow.id, "region", moscow.title) == moscow
+    assert known_topic("query:сахар-1", "query", "сахар") is None

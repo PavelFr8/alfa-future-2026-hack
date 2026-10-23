@@ -37,16 +37,16 @@ def test_warmup_waits_while_the_main_source_is_down(news, source):
 
 def test_warmup_loads_topics_and_queues_their_newest_articles(news, source):
     source.articles["ключевая ставка ЦБ"] = [
-        raw_article("Новость один", days_ago=3),
-        raw_article("Новость два", days_ago=2),
-        raw_article("Новость три", days_ago=1),
+        raw_article("Ставка ЦБ: новость один", days_ago=3),
+        raw_article("Ставка ЦБ: новость два", days_ago=2),
+        raw_article("Ставка ЦБ: новость три", days_ago=1),
     ]
 
     report = news.warmup.run([topic_by_id("macro:key_rate")], enrich_per_topic=2)
 
     assert report.queued_for_text == 2
     queued = Article.objects.filter(enrich_priority__gt=0).values_list("title", flat=True)
-    assert set(queued) == {"Новость два", "Новость три"}
+    assert set(queued) == {"Ставка ЦБ: новость два", "Ставка ЦБ: новость три"}
 
 
 def test_warmup_does_not_reload_fresh_topics(news, source):

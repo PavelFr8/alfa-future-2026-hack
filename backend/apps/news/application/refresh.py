@@ -99,9 +99,10 @@ class TopicRefresher:
 
     def _load(self, spec: TopicSpec, date_from: date, now: datetime) -> tuple[int, int, list[str]]:
         """Сохраняет выдачу страницу за страницей: пока листаются старые страницы, свежие
-        статьи уже в базе, и поиск, которому некогда ждать, их видит.
+        статьи уже в базе, и поиск, которому некогда ждать, их видит. В тему попадают только
+        заметки, заголовок которых про неё (TopicSpec.covers).
 
-        Возвращает, сколько статей нашлось, сколько из них новых, и ошибки запросов.
+        Возвращает, сколько статей про тему нашлось, сколько из них новых, и ошибки запросов.
         """
         found = created = 0
         errors = []
@@ -109,8 +110,10 @@ class TopicRefresher:
             try:
                 release_connection()
                 for page in self._source.pages(query, date_from, now.date()):
-                    found += len(page)
-                    created += self._save_articles(spec.id, page, now) if page else 0
+                    about_topic = [raw for raw in page if spec.covers(raw.title)]
+                    found += len(about_topic)
+                    if about_topic:
+                        created += self._save_articles(spec.id, about_topic, now)
                     # Глубокие страницы ждут, пока пройдут первые страницы других тем: аренда
                     # не должна истечь посреди загрузки, иначе тему возьмёт второй процесс.
                     self._extend_lease(spec.id)

@@ -5,7 +5,7 @@ import pytest
 from apps.news.application.maintenance import clean_up, collect_status
 from apps.news.application.search import SearchQuery
 from apps.news.config import ParserSettings
-from apps.news.models import Article, ToolCall, Topic
+from apps.news.models import Article, ArticleTopic, ToolCall, Topic
 
 from .fakes import NOW, raw_article
 
@@ -62,3 +62,18 @@ def test_status_shows_cache_queue_and_recent_searches(news, source, clock):
     assert (status.articles_total, status.articles_with_text, status.text_queue) == (1, 0, 1)
     assert status.searches_last_hour == 1
     assert status.last_search_at is not None
+
+
+def test_cleanup_unlinks_articles_whose_title_is_not_about_the_topic():
+    topic = make_topic("macro:key_rate", "macro", fetched_days_ago=0)
+    on_topic = make_article("art_rate", days_ago=1)
+    off_topic = make_article("art_award", days_ago=1)
+    Article.objects.filter(pk=on_topic.pk).update(title="ЦБ сохранил ключевую ставку 14%")
+    Article.objects.filter(pk=off_topic.pk).update(title="Пищевикам вручили награды")
+    ArticleTopic.objects.create(article=on_topic, topic=topic)
+    ArticleTopic.objects.create(article=off_topic, topic=topic)
+
+    report = clean_up(NOW, retention_days=90)
+
+    assert report.off_topic_links == 1
+    assert list(topic.articles.values_list("id", flat=True)) == ["art_rate"]

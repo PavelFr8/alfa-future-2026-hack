@@ -21,7 +21,7 @@ CONSTRUCTION = topic_by_id("industry:construction")
 def test_first_refresh_saves_articles_for_the_last_month(news, source, clock):
     source.articles["ключевая ставка ЦБ"] = [
         raw_article("ЦБ сохранил ключевую ставку 14%"),
-        raw_article("Минфин разместил ОФЗ на 50 млрд"),
+        raw_article("Банк России оставил ставку без изменений"),
     ]
 
     outcome = news.refresher.refresh(KEY_RATE)
@@ -42,9 +42,9 @@ class PagedSource:
         self.saved_before_second_page: list[str] = []
 
     def pages(self, query: str, date_from: date, date_to: date) -> Iterator[list[RawArticle]]:
-        yield [raw_article("Свежая новость", days_ago=1)]
+        yield [raw_article("ЦБ сохранил ставку", days_ago=1)]
         self.saved_before_second_page = list(Article.objects.values_list("title", flat=True))
-        yield [raw_article("Новость трёхнедельной давности", days_ago=21)]
+        yield [raw_article("ЦБ снизил ставку три недели назад", days_ago=21)]
 
 
 def test_each_page_is_saved_before_the_next_one_is_requested(db, clock):
@@ -52,7 +52,7 @@ def test_each_page_is_saved_before_the_next_one_is_requested(db, clock):
 
     outcome = TopicRefresher(source, clock, ParserSettings()).refresh(KEY_RATE)
 
-    assert source.saved_before_second_page == ["Свежая новость"]
+    assert source.saved_before_second_page == ["ЦБ сохранил ставку"]
     assert outcome.new_articles == 2
 
 
@@ -92,7 +92,7 @@ def test_notes_about_one_event_become_one_story(news, source):
     source.articles["ключевая ставка ЦБ"] = [
         raw_article("ЦБ сохранил ключевую ставку 14%", days_ago=2),
         raw_article("Банк России сохранил ключевую ставку на уровне 14%", source="РБК"),
-        raw_article("Минфин разместил ОФЗ на 50 млрд"),
+        raw_article("Набиуллина рассказала о ставке по ипотеке"),
     ]
 
     news.refresher.refresh(KEY_RATE)
@@ -102,7 +102,8 @@ def test_notes_about_one_event_become_one_story(news, source):
         stories["ЦБ сохранил ключевую ставку 14%"]
         == (stories["Банк России сохранил ключевую ставку на уровне 14%"])
     )
-    assert stories["Минфин разместил ОФЗ на 50 млрд"] != stories["ЦБ сохранил ключевую ставку 14%"]
+    other = stories["Набиуллина рассказала о ставке по ипотеке"]
+    assert other != stories["ЦБ сохранил ключевую ставку 14%"]
 
 
 def test_unavailable_source_is_recorded_and_topic_stays_unloaded(news, source):
@@ -189,3 +190,18 @@ def test_summary_from_source_becomes_article_lead(news, source):
     news.refresher.refresh(KEY_RATE)
 
     assert Article.objects.get().lead == "Совет директоров сохранил ставку 14%."
+
+
+def test_note_whose_title_is_not_about_the_topic_stays_out_of_it(news, source):
+    source.articles["ключевая ставка ЦБ"] = [
+        raw_article("ЦБ сохранил ключевую ставку 14%"),
+        # Источник нашёл «ключевую ставку» в тексте поздравления, но заметка не про ставку.
+        raw_article("Губернатор поздравил пищевиков с профессиональным праздником"),
+    ]
+
+    outcome = news.refresher.refresh(KEY_RATE)
+
+    assert outcome.new_articles == 1
+    assert list(Article.objects.values_list("title", flat=True)) == [
+        "ЦБ сохранил ключевую ставку 14%"
+    ]

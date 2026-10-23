@@ -11,7 +11,7 @@ from apps.companies.domain import CompanyProfile
 
 from ..config import ParserSettings
 from ..domain.articles import EnrichStatus
-from ..domain.catalog import derive_topics, keyword_topic, topic_by_id
+from ..domain.catalog import derive_topics, keyword_topic, known_topic, topic_by_id
 from ..domain.ranking import relevance_score
 from ..domain.topics import Freshness, TopicKind, TopicMatch, TopicSpec, freshness
 from ..models import Article, ArticleTopic, ToolCall, Topic
@@ -308,7 +308,9 @@ def _saved_topic(topic_id: str) -> TopicSpec | None:
     topic = Topic.objects.filter(pk=topic_id).first()
     if topic is None:
         return None
-    return TopicSpec(topic.id, TopicKind(topic.kind), topic.title, tuple(topic.queries))
+    return known_topic(topic.id, topic.kind, topic.title) or TopicSpec(
+        topic.id, TopicKind(topic.kind), topic.title, tuple(topic.queries)
+    )
 
 
 def _describe_story(

@@ -12,5 +12,6 @@ class Command(BaseCommand):
         report = clean_up(parser.clock.now(), parser.settings.retention_days)
         self.stdout.write(
             f"Удалено статей: {report.articles}, тем по ключевым словам: "
-            f"{report.keyword_topics}, записей журнала: {report.tool_calls}."
+            f"{report.keyword_topics}, записей журнала: {report.tool_calls}. "
+            f"Снято с тем статей не про тему: {report.off_topic_links}."
         )

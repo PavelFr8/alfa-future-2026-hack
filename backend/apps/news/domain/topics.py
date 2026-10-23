@@ -1,6 +1,11 @@
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
+
+# Слово начинается там, где перед ним нет буквы или цифры: «ставк» найдётся в «ставка»,
+# но не в «доставка».
+WORD_START = r"(?<![0-9a-zа-я])"
 
 
 class TopicKind(StrEnum):
@@ -25,6 +30,16 @@ class TopicSpec:
     kind: TopicKind
     title: str
     queries: tuple[str, ...]
+    # Начала слов, без которых заметка не про тему: «хлеб» — «хлебозавод», «хлеба». Источник
+    # находит запрос и в тексте, поэтому в тему попадает только то, что про неё в заголовке.
+    # Пусто — берём всё, что нашёл источник.
+    title_words: tuple[str, ...] = ()
+
+    def covers(self, title: str) -> bool:
+        if not self.title_words:
+            return True
+        text = title.lower().replace("ё", "е")
+        return any(re.search(WORD_START + re.escape(word), text) for word in self.title_words)
 
 
 @dataclass(frozen=True)

@@ -11,7 +11,13 @@ from agent.llm import AgentError, Completion
 from agent.orchestrator import Orchestrator
 from apps.accounts.models import Role
 from apps.news.tests.fakes import InlineExecutor
-from apps.summaries.application.brief import Brief, BriefArticle, BriefEvent, BriefTopic
+from apps.summaries.application.brief import (
+    Brief,
+    BriefArticle,
+    BriefEvent,
+    BriefTopic,
+    Question,
+)
 from apps.summaries.application.runs import snapshot
 from apps.summaries.container import _summary_agent, build_runner
 from apps.summaries.infrastructure import langgraph_agent
@@ -291,3 +297,143 @@ def test_summary_written_by_the_draft_agent_is_marked_as_draft(
 
     assert result["generator"] == "draft"
     assert result["overview"] == ""
+
+
+# Ответы на уточняющие вопросы
+
+
+CNY = BriefArticle("art_cny", "Юань подешевел к рублю", "РБК", "rbc.ru", "https://rbc.ru/cny", NOW)
+FRESH_CNY = BriefEvent("cny", CNY.title, "Курс юаня снизился на торгах.", "", NOW, (), 1.0, (CNY,))
+
+
+class FakeLookup:
+    def __init__(self, events: list[BriefEvent]) -> None:
+        self.events = events
+        self.queries: list[str] = []
+
+    def search(self, text: str) -> list[BriefEvent]:
+        self.queries.append(text)
+        return self.events
+
+
+def question(text: str) -> Question:
+    summary = {
+        "company": {"title": "Оптовая торговля напитками", "industry": "Торговля"},
+        "audience": {"role": "cfo", "title": "Финансовый директор"},
+        "overview": "",
+        "highlights": [{"text": "ЦБ сохранил ставку", "impact": "risk", "event_ids": ["rate"]}],
+        "events": [
+            {
+                "id": "rate",
+                "title": RATE_TITLE,
+                "date": NOW.isoformat(),
+                "summary": "",
+                "why_it_matters": "Кредиты компании могут подорожать",
+                "article_ids": ["art_rate"],
+            }
+        ],
+        "risks": [
+            {
+                "title": "Стоимость заёмных денег",
+                "description": "Кредиты компании могут подорожать",
+                "action": "Пересчитать платежи по кредитам",
+                "event_ids": ["rate"],
+            }
+        ],
+        "opportunities": [],
+        "actions": [{"title": "Пересчитать платежи по кредитам", "event_ids": ["rate"]}],
+    }
+    return Question(text=text, summary=summary, history=(("user", "Что с курсом?"),))
+
+
+def test_answer_found_in_the_summary_needs_no_search(gateway):
+    gateway(
+        {"answer": "Ставку сохранили — кредиты могут подорожать [art_rate].", "search_query": ""}
+    )
+    lookup = FakeLookup([FRESH_CNY])
+    progress = RecordingProgress()
+
+    reply = LangGraphAgent().answer(question("Что со ставкой?"), lookup, progress)
+
+    assert reply["text"] == "Ставку сохранили — кредиты могут подорожать [art_rate]."
+    assert lookup.queries == []
+    assert list(progress.final()) == ["lookup"]
+    assert progress.final()["lookup"]["title"] == "Ответ есть в сводке"
+
+
+def test_without_an_answer_in_the_summary_fresh_news_are_searched(gateway):
+    def answer_from_fresh_news(payload: dict) -> dict:
+        assert payload["search_done"] is True
+        fresh = payload["news"][-1]
+        return {"answer": f"Юань подешевел [{fresh['id']}].", "search_query": ""}
+
+    gateway({"answer": "", "search_query": "курс юаня"}, answer_from_fresh_news)
+    lookup = FakeLookup([FRESH_CNY])
+    progress = RecordingProgress()
+
+    reply = LangGraphAgent().answer(question("Что с юанем?"), lookup, progress)
+
+    assert reply["text"] == "Юань подешевел [art_cny]."
+    assert lookup.queries == ["курс юаня"]
+    assert list(progress.final()) == ["lookup", "search", "compose"]
+    assert progress.final()["search"]["title"] == "Найдена 1 новость"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [{"answer": "", "search_query": ""}, {"answer": "Ответ", "verdict": "лишнее поле"}],
+)
+def test_reply_out_of_contract_is_answered_by_the_draft_agent(gateway, reply):
+    gateway(reply)
+    progress = RecordingProgress()
+
+    answer = LangGraphAgent().answer(question("Что со ставкой?"), FakeLookup([]), progress)
+
+    assert progress.final()["agent"]["status"] == "warning"
+    assert answer["text"]
+
+
+def test_unavailable_gateway_answers_with_the_draft_agent(monkeypatch):
+    @contextmanager
+    def unconfigured():
+        raise AgentError("Задайте LLM_API_KEY в окружении.")
+        yield
+
+    monkeypatch.setattr(langgraph_agent, "analysis_runner", unconfigured)
+    progress = RecordingProgress()
+
+    answer = LangGraphAgent().answer(question("Что со ставкой?"), FakeLookup([]), progress)
+
+    assert progress.final()["agent"]["title"] == "ИИ-агент сейчас недоступен"
+    assert answer["text"]
+
+
+def cite_first_summary_news(payload: dict) -> dict:
+    return {"answer": f"Об этом пишут [{payload['news'][0]['id']}].", "search_query": ""}
+
+
+def test_question_is_answered_by_the_ai_with_numbered_sources(
+    gateway, news, client_user, company_news
+):
+    gateway(PLAN, cite_first_source, analysis, ADVICE, APPROVED, NARRATIVE, ALL_SECTIONS)
+    service = summary_service(news)
+    run = service.start_summary(client_user, uuid.uuid4())
+    summary = Summary.objects.get(pk=run.summary_id)
+
+    gateway(cite_first_summary_news)
+    service.ask(client_user, summary, uuid.uuid4(), "Что пишут о ставке?")
+
+    answer = summary.messages.get(author="assistant")
+    assert answer.text == "Об этом пишут [1]."
+    assert answer.sources[0]["id"] in summary.result["events"][0]["article_ids"]
+
+
+def test_nothing_found_even_after_search_is_said_honestly(gateway):
+    gateway({"answer": "", "search_query": "курс юаня"}, {"answer": "", "search_query": ""})
+    progress = RecordingProgress()
+
+    reply = LangGraphAgent().answer(question("Что с юанем?"), FakeLookup([]), progress)
+
+    assert reply["text"].startswith("Ни в сводке, ни в свежих новостях ответа не нашлось")
+    assert progress.final()["search"]["status"] == "warning"
+    assert "agent" not in progress.final()

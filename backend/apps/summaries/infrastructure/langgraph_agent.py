@@ -7,6 +7,8 @@
 Новости граф не ищет сам, а берёт из брифа: их уже нашёл и прочитал конвейер сводки, и клиент
 видел этот поиск по шагам. Если шлюз LLM недоступен или подтверждённых фактов не нашлось,
 сводку пишет черновой агент, и фронт помечает её как черновую.
+
+На уточняющие вопросы отвечает та же модель (answers.py), при сбое — тоже черновой агент.
 """
 
 import logging
@@ -20,6 +22,7 @@ from agent.tools.company_news import CompanyNewsTools, ResearchContext
 from ..application.brief import Brief, BriefEvent, NewsLookup, Question
 from ..application.progress import RunCancelled, RunProgress, StepStatus
 from ..application.wording import agree, count, lower_first, shorten
+from .answers import AnswerWriter
 from .draft_agent import (
     DraftAgent,
     describe_event,
@@ -31,8 +34,8 @@ from .draft_agent import (
 
 logger = logging.getLogger(__name__)
 
-# Граф читает несколько самых важных для роли событий, и не целиком: так обычный проход
-# укладывается в бюджет токенов шлюза (LLM_MAX_TOTAL_TOKENS, по умолчанию 60 000).
+# Граф читает несколько самых важных для роли событий, и не целиком: так запросы к модели
+# остаются в бюджете токенов шлюза (LLM_MAX_TOTAL_TOKENS).
 EVENTS_FOR_GRAPH = 5
 TEXT_CHARS = 1200
 HIGHLIGHTS = 3
@@ -68,7 +71,20 @@ class LangGraphAgent:
         return self._draft(brief, progress, reason)
 
     def answer(self, question: Question, news: NewsLookup, progress: RunProgress) -> dict:
-        # Граф в backend/agent пишет отчёт, а на вопросы пока отвечает черновой агент.
+        try:
+            with analysis_runner() as configured:
+                return AnswerWriter(configured.llm, progress).answer(question, news)
+        except RunCancelled:
+            raise
+        except Exception:
+            # Как и со сводкой: без ответа клиент не останется.
+            logger.exception("ИИ-агент не ответил на вопрос")
+        progress.step(
+            "agent",
+            StepStatus.WARNING,
+            "ИИ-агент сейчас недоступен",
+            detail="Отвечает черновой агент",
+        )
         return DraftAgent().answer(question, news, progress)
 
     def _draft(self, brief: Brief, progress: RunProgress, reason: str) -> dict:

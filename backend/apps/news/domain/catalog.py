@@ -210,6 +210,38 @@ def country_title(name: str) -> str:
     return " ".join(words)
 
 
+FLAG_REASONS = {
+    "CL_PRODUCT_LOA_MARK=1": "Есть кредит",
+    "CL_PRODUCT_LEA_MARK=1": "Есть лизинг",
+    "FACTORING_MARK=1": "Пользуется факторингом",
+    "CL_PRODUCT_DEP_MARK=1": "Есть депозит",
+    "CL_PRODUCT_ZPP_MARK=1": "Зарплатный проект",
+    "FTS_FLAG=1": "Ведёт внешнюю торговлю",
+    ALL_COMPANIES: "Важно для любого бизнеса",
+}
+
+
+def describe_reason(reason: str) -> str:
+    """Признак из matched_by словами для клиента: «CL_PRODUCT_LOA_MARK=1» → «Есть кредит»."""
+    if reason in FLAG_REASONS:
+        return FLAG_REASONS[reason]
+    name, _, value = reason.partition("=")
+    if name == "MAINOKVED_CODE":
+        return f"Основной вид деятельности, ОКВЭД {value}"
+    if name == "FTS_COUNTRY_NAME":
+        return f"Внешняя торговля: {country_title(value)}"
+    if name == "AMOUNT_WORKERS_FNS_GRADATION":
+        return f"Численность персонала: {value.lower().replace('-', '–')}"
+    if name == "REGION":
+        return f"Регион работы: {value}"
+    if name == "keywords":
+        return f"Запрос: {value}"
+    if reason.startswith("контрагент"):
+        partner = "покупателя" if "(customer)" in reason else "поставщика"
+        return f"Отрасль крупного {partner}"
+    return reason
+
+
 def derive_topics(profile: CompanyProfile) -> list[TopicMatch]:
     """Темы, новости по которым важны компании, от самых важных к фоновым.
 

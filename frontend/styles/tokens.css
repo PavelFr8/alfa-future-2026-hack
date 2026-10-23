@@ -1,0 +1,117 @@
+@font-face {
+  font-family: 'Alfa Interface Sans';
+  src: url('../fonts/alfa-interface-sans_regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Alfa Interface Sans';
+  src: url('../fonts/alfa-interface-sans_medium.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Alfa Interface Sans';
+  src: url('../fonts/alfa-interface-sans_bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Цвета подобраны так, чтобы мелкий вторичный текст держал контраст не ниже 4,5:1 на фонах. */
+:root {
+  color-scheme: light;
+  --font: 'Alfa Interface Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Consolas, monospace;
+
+  --accent: #ef3124;
+  --accent-hover: #dc2b1e;
+  --accent-press: #c42417;
+  --accent-soft: #fdeceb;
+  --on-accent: #ffffff;
+
+  --bg: #f2f3f5;
+  --surface: #ffffff;
+  --surface-muted: #f7f8f9;
+  --surface-hover: #eef0f3;
+  --surface-pressed: #e3e6ea;
+  --border: #e2e5e9;
+  --border-strong: #cdd2d8;
+
+  --text: #0b1f35;
+  --text-secondary: #43505e;
+  --text-tertiary: #5d6976;
+
+  --risk: #c4271b;
+  --risk-bg: #fdf0ef;
+  --chance: #0a7a4a;
+  --chance-bg: #eaf7f0;
+  --warning: #8f4500;
+  --warning-bg: #fff5e3;
+  --warning-icon: #df7a00;
+  --info: #1d4d8c;
+  --info-bg: #eef4fc;
+  --neutral-bg: #eff1f4;
+  /* Ряд на графиках: синий, а не фирменный красный — красным в сводке помечены риски. */
+  --viz-series: #2a78d6;
+
+  --focus-ring: 0 0 0 3px rgba(11, 31, 53, 0.1);
+  --shadow-sm: 0 1px 2px rgba(11, 31, 53, 0.06);
+  --shadow-md: 0 6px 20px rgba(11, 31, 53, 0.07), 0 1px 2px rgba(11, 31, 53, 0.05);
+  --shadow-lg: 0 20px 56px rgba(11, 31, 53, 0.18), 0 2px 6px rgba(11, 31, 53, 0.08);
+  --scrim: rgba(11, 31, 53, 0.42);
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+
+  --topbar-height: 64px;
+  --sidebar-width: 280px;
+  --chat-width: 400px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --fast: 160ms;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --accent: #ff4a3e;
+  --accent-hover: #ff5f54;
+  --accent-press: #e63d31;
+  --accent-soft: #3a1815;
+
+  --bg: #0e0f11;
+  --surface: #17181b;
+  --surface-muted: #1c1e21;
+  --surface-hover: #24262a;
+  --surface-pressed: #2d3035;
+  --border: #2a2d32;
+  --border-strong: #3b3f46;
+
+  --text: #f1f2f4;
+  --text-secondary: #b9bec6;
+  --text-tertiary: #979ea8;
+
+  --risk: #ff8d82;
+  --risk-bg: #3a1916;
+  --chance: #6ddca8;
+  --chance-bg: #0f2c20;
+  --warning: #ffc266;
+  --warning-bg: #352708;
+  --warning-icon: #ffb547;
+  --info: #9fc4ff;
+  --info-bg: #142339;
+  --neutral-bg: #24272c;
+  --viz-series: #3987e5;
+
+  --focus-ring: 0 0 0 3px rgba(255, 255, 255, 0.12);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --scrim: rgba(0, 0, 0, 0.6);
+}

@@ -3,10 +3,13 @@ import hashlib
 import json
 import shutil
 from decimal import Decimal
+from io import StringIO
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.companies.domain import is_large_business
 from apps.companies.models import Company
@@ -285,6 +288,15 @@ def test_full_import_preserves_raw_and_reconciles(bundle):
     before = snapshot.pk
     assert import_snapshot(bundle, bundle).pk == before
     assert Snapshot.objects.count() == 1 and PaymentObservation.objects.count() == 7
+
+
+def test_import_command_refreshes_planner_statistics(bundle):
+    # Без свежей статистики база перебирает весь срез платежей вместо индекса по компании.
+    with CaptureQueriesContext(connection) as queries:
+        call_command(
+            "import_audited_dataset", raw_dir=bundle, features_dir=bundle, stdout=StringIO()
+        )
+    assert any(query["sql"] == "ANALYZE" for query in queries.captured_queries)
 
 
 def test_context_keeps_unknowns_and_provenance(bundle):

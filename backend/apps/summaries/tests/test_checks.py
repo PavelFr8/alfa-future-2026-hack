@@ -12,6 +12,7 @@ def article(article_id: str) -> BriefArticle:
 
 def brief_with(*events: tuple[str, tuple[str, ...]]) -> Brief:
     return Brief(
+        company_id="U_1",
         company_title="Компания",
         industry="",
         region="",

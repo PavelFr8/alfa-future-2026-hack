@@ -3,10 +3,13 @@ import hashlib
 import json
 import shutil
 from decimal import Decimal
+from io import StringIO
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.companies.domain import is_large_business
 from apps.companies.models import Company
@@ -20,7 +23,7 @@ pytestmark = pytest.mark.django_db
 
 def write_csv(path, records, delimiter=","):
     fields = list(dict.fromkeys(k for r in records for k in r))
-    with path.open("w", newline="") as stream:
+    with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields, delimiter=delimiter)
         writer.writeheader()
         writer.writerows(records)
@@ -287,6 +290,15 @@ def test_full_import_preserves_raw_and_reconciles(bundle):
     assert Snapshot.objects.count() == 1 and PaymentObservation.objects.count() == 7
 
 
+def test_import_command_refreshes_planner_statistics(bundle):
+    # Без свежей статистики база перебирает весь срез платежей вместо индекса по компании.
+    with CaptureQueriesContext(connection) as queries:
+        call_command(
+            "import_audited_dataset", raw_dir=bundle, features_dir=bundle, stdout=StringIO()
+        )
+    assert any(query["sql"] == "ANALYZE" for query in queries.captured_queries)
+
+
 def test_context_keeps_unknowns_and_provenance(bundle):
     snapshot = import_snapshot(bundle, bundle)
     context = get_company_context("U_1")
@@ -305,7 +317,7 @@ def test_context_keeps_unknowns_and_provenance(bundle):
 
 def test_failed_new_version_does_not_replace_active(bundle):
     original = import_snapshot(bundle, bundle)
-    with (bundle / "company_features.csv").open() as stream:
+    with (bundle / "company_features.csv").open(encoding="utf-8") as stream:
         records = list(csv.DictReader(stream))
     records[0]["out_total"] = "999"
     write_csv(bundle / "company_features.csv", records)
@@ -319,7 +331,7 @@ def test_failed_new_version_does_not_replace_active(bundle):
 
 
 def test_modified_file_without_new_manifest_rejected(bundle):
-    with (bundle / "group_features.csv").open("a") as stream:
+    with (bundle / "group_features.csv").open("a", encoding="utf-8") as stream:
         stream.write("corrupted\n")
     with pytest.raises(ValueError, match="хеш"):
         import_snapshot(bundle, bundle)
@@ -497,7 +509,7 @@ def test_verifier_detects_corrupted_payment_stat(bundle):
 
 
 def test_missing_feature_columns_are_rejected_instead_of_returned_as_null(bundle):
-    with (bundle / "company_features.csv").open() as stream:
+    with (bundle / "company_features.csv").open(encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     for row in rows:
         row.pop("observed_activity")

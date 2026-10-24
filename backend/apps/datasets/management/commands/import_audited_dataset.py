@@ -2,6 +2,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import connection
 
 from apps.datasets.importing import import_snapshot
 
@@ -18,4 +19,8 @@ class Command(BaseCommand):
             snapshot = import_snapshot(raw_dir, features_dir)
         except (ValueError, OSError, KeyError) as error:
             raise CommandError(f"Импорт отменён: {error}") from None
+        # После загрузки миллиона платежей у базы нет статистики, и она перебирает весь срез
+        # вместо индекса по компании: профиль на SQLite строился 13 секунд вместо долей секунды.
+        with connection.cursor() as cursor:
+            cursor.execute("ANALYZE")
         self.stdout.write(f"Активный срез: {snapshot.pk}; проверки: {snapshot.checks}")

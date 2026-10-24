@@ -118,6 +118,8 @@
 .chart-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* В паре карточки равной высоты, но строки не должны растягиваться по ней. */
+  align-content: start;
   gap: 14px;
   min-width: 0;
   padding: 18px 18px 16px;
@@ -228,7 +230,6 @@
   width: 100%;
   height: auto;
   overflow: visible;
-  cursor: crosshair;
 }
 
 .timeline__grid {
@@ -247,34 +248,36 @@
   font-variant-numeric: tabular-nums;
 }
 
-.timeline__area {
-  fill: color-mix(in srgb, var(--viz-series) 12%, transparent);
-}
-
-.timeline__line {
-  fill: none;
-  stroke: var(--viz-series);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
-.timeline__peak,
-.timeline__dot {
+/* Столбцы по дням: неполные дни бледнее, а тот, на который навели, — темнее остальных. */
+.timeline__column {
   fill: var(--viz-series);
-  stroke: var(--surface);
-  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: bottom;
+  transition: transform 560ms var(--ease-out) calc(var(--i) * 16ms), fill var(--fast);
+}
+
+.timeline__column--partial {
+  fill: color-mix(in srgb, var(--viz-series) 38%, var(--surface));
+}
+
+.timeline__column.is-active {
+  fill: color-mix(in srgb, var(--viz-series) 72%, var(--text));
+}
+
+.timeline__column--partial.is-active {
+  fill: color-mix(in srgb, var(--viz-series) 62%, var(--surface));
+}
+
+/* Подложка под днём, на который навели: попасть в неё проще, чем в узкий столбец. */
+.timeline__hover {
+  fill: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 .timeline__peak-label {
   fill: var(--text);
   font-size: 12px;
   font-weight: 700;
-}
-
-/* Дни с неполными данными — едва заметная подложка, чтобы спад в начале не читался как тренд. */
-.timeline__partial {
-  fill: color-mix(in srgb, var(--text) 4%, transparent);
+  font-variant-numeric: tabular-nums;
 }
 
 .timeline__partial-label {
@@ -282,13 +285,17 @@
   font-size: 11px;
 }
 
-.timeline__lane {
-  stroke: var(--border);
-  shape-rendering: crispEdges;
+/* Подписи поверх столбцов — с ореолом цвета фона, чтобы не сливались с ними. */
+.timeline__peak-label,
+.timeline__partial-label {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 
-.timeline__crosshair {
-  stroke: var(--text-tertiary);
+.timeline__boundary {
+  stroke: var(--border-strong);
   shape-rendering: crispEdges;
 }
 
@@ -440,30 +447,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Появление: полосы растут, а график по дням прорисовывается слева направо, когда секцию
-   доскроллили. При печати всё видно сразу. */
+/* Появление: полосы и столбцы растут, когда секцию доскроллили. При печати всё видно сразу. */
 
 .coverage:not(.is-visible) .bars__fill,
 .coverage:not(.is-visible) .share__segment {
   transform: scaleX(0);
 }
 
-.coverage:not(.is-visible) .timeline__canvas {
-  clip-path: inset(0 100% 0 0);
-}
-
-.coverage.is-visible .timeline__canvas {
-  animation: draw-right 1200ms var(--ease-out) both;
-}
-
-@keyframes draw-right {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-
-  to {
-    clip-path: inset(0 0 0 0);
-  }
+.coverage:not(.is-visible) .timeline__column {
+  transform: scaleY(0);
 }
 
 @container (max-width: 700px) {
@@ -498,9 +490,8 @@
     transform: none;
   }
 
-  .coverage .timeline__canvas {
-    clip-path: none;
-    animation: none;
+  .coverage .timeline__column {
+    transform: none;
   }
 
   .chart-tooltip,

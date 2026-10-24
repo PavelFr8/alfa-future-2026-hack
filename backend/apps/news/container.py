@@ -13,6 +13,7 @@ from apps.companies.services import get_profile
 from .application.enrichment import ArticleEnricher
 from .application.executors import DatabaseThreadPool
 from .application.fallback import FallbackSource
+from .application.loading import TopicLoader
 from .application.ports import ArticleFetcher, Clock, NewsSource
 from .application.refresh import TopicRefresher
 from .application.search import NewsSearch
@@ -29,9 +30,11 @@ USER_AGENT = (
 )
 # Недоступный сайт должен выясняться быстро, а не через полный таймаут запроса.
 CONNECT_TIMEOUT_SECONDS = 5
-# Потоки: поиск догружает темы запроса параллельно, worker качает тексты статей,
-# прогрев идёт не спеша, чтобы источник не начал показывать капчу.
-SEARCH_THREADS = 8
+# Потоки. Темы запроса грузятся все сразу: к Яндексу всё равно идут два запроса, первыми —
+# первые страницы, поэтому потоков нужно не меньше, чем тем у компании (до 16), с запасом
+# на соседние запросы. Worker качает тексты статей, прогрев идёт не спеша, чтобы источник
+# не начал показывать капчу.
+LOAD_THREADS = 32
 ENRICH_THREADS = 3
 WARMUP_THREADS = 3
 
@@ -47,6 +50,7 @@ class NewsParser:
     clock: Clock
     source: NewsSource
     refresher: TopicRefresher
+    loader: TopicLoader
     search: NewsSearch
     enricher: ArticleEnricher
     warmup: Warmup
@@ -71,18 +75,14 @@ def build_parser(
         return executor or DatabaseThreadPool(threads)
 
     refresher = TopicRefresher(source, clock, settings)
-    search = NewsSearch(
-        refresher=refresher,
-        executor=pool(SEARCH_THREADS),
-        clock=clock,
-        settings=settings,
-        get_profile=get_profile,
-    )
+    loader = TopicLoader(refresher, pool(LOAD_THREADS), clock, settings.topic_ttl)
+    search = NewsSearch(loader=loader, clock=clock, settings=settings, get_profile=get_profile)
     return NewsParser(
         settings=settings,
         clock=clock,
         source=source,
         refresher=refresher,
+        loader=loader,
         search=search,
         enricher=ArticleEnricher(fetcher, clock, pool(ENRICH_THREADS)),
         warmup=Warmup(refresher, pool(WARMUP_THREADS)),

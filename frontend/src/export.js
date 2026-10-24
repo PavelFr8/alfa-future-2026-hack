@@ -16,6 +16,7 @@ export function toMarkdown(result, messages = []) {
 
   const lines = [`# ${result.title}`, ''];
   lines.push(`${formatDateTime(result.generated_at)} · ${result.company.title} · для роли «${result.audience.title}»`, '');
+  if (result.overview) lines.push(result.overview, '');
   if (result.highlights.length) {
     lines.push('## Главное', '');
     for (const item of result.highlights) lines.push(`- ${item.text} (${IMPACT[item.impact]}) ${citeEvents(item.event_ids)}`);
@@ -25,7 +26,8 @@ export function toMarkdown(result, messages = []) {
     if (!items.length) continue;
     lines.push(`## ${title}`, '');
     for (const item of items) {
-      lines.push(`### ${item.title}`, '', item.description, '', `Что сделать: ${item.action} ${citeEvents(item.event_ids)}`, '');
+      lines.push(`### ${item.title}`, '', `${item.description} ${citeEvents(item.event_ids)}`, '');
+      if (item.action) lines.push(`Что сделать: ${item.action}`, '');
     }
   }
   if (result.actions.length) {

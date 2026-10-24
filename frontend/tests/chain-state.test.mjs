@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { applyEvent, chainElapsed, createChain, fromSnapshot, stepElapsed } from '../src/chain-state.js';
+import { applyEvent, chainElapsed, createChain, foldedSteps, fromSnapshot, stepElapsed } from '../src/chain-state.js';
 
 function play(...events) {
   return events.reduce((chain, [event, now]) => applyEvent(chain, event, now), createChain());
@@ -104,4 +104,18 @@ test('running snapshot continues elapsed time instead of restarting at zero', ()
   assert.equal(chain.startedAt, start);
   assert.equal(chain.durationMs, null);
   assert.equal(chainElapsed(chain, start + 75000), 75000);
+});
+
+test('while the agent works only the latest steps stay in view, earlier ones fold away', () => {
+  const ids = ['profile', 'topics', 'news', 'events', 'reading', 'plan'];
+  const chain = play([started, 0], ...ids.map((id, index) => [step({ id, status: index < 5 ? 'done' : 'running', title: id }), index]));
+
+  assert.equal(foldedSteps(chain, 4), 2);
+  assert.equal(foldedSteps(play([started, 0], [step({ id: 'news', status: 'running', title: 'Ищу' }), 1]), 4), 0);
+});
+
+test('finished chain is never folded: "how it was prepared" shows every step', () => {
+  const chain = fromSnapshot({ status: 'done', run_id: 'run_1', steps: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, status: 'done', title: '' })) });
+
+  assert.equal(foldedSteps(chain, 4), 0);
 });

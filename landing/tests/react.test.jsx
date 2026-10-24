@@ -23,7 +23,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); Object.defineProperty(window
 describe('React presentation and bank screens', () => {
   it('shows the full team names and keeps the red dot beside the team wordmark', () => {
     render(<App/>);
-    for (const name of TEAM.members) expect(screen.getByRole('heading', { name })).toBeTruthy();
+    for (const { name } of TEAM.members) expect(screen.getByRole('heading', { name })).toBeTruthy();
     expect(document.querySelectorAll('.team-hero .hero-copy .team-person')).toHaveLength(4);
     expect(document.querySelector('.team-wordmark .brand-dot')).toBeTruthy();
     expect(document.title).toContain(TEAM.name);

@@ -3,6 +3,7 @@ const TIME_ZONE = 'Europe/Moscow';
 
 const dayMonth = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: TIME_ZONE });
 const dayMonthShort = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: TIME_ZONE });
+const weekday = new Intl.DateTimeFormat('ru-RU', { weekday: 'long', timeZone: TIME_ZONE });
 const numbers = new Intl.NumberFormat('ru-RU');
 const hoursMinutes = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE });
 const calendarDay = new Intl.DateTimeFormat('en-CA', {
@@ -28,6 +29,11 @@ export function inOutlets(number) {
 
 export function formatDay(value) {
   return dayMonth.format(new Date(value));
+}
+
+// «пятница, 23 октября» — для подсказки графика: по дню недели видно, почему провал.
+export function formatWeekdayDay(value) {
+  return `${weekday.format(new Date(value))}, ${formatDay(value)}`;
 }
 
 // «20 окт.» — для подписей оси времени.

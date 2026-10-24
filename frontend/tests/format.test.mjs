@@ -6,6 +6,7 @@ import {
   formatClock,
   formatDuration,
   formatRelativeDay,
+  formatWeekdayDay,
   greeting,
   inOutlets,
   initials,
@@ -43,4 +44,9 @@ test('greeting and initials', () => {
   assert.equal(greeting(new Date('2026-10-22T06:00:00Z')), 'Доброе утро');
   assert.equal(greeting(new Date('2026-10-22T12:00:00Z')), 'Добрый день');
   assert.equal(initials('Анна Белова'), 'АБ');
+});
+
+test('chart days carry the weekday: weekend dips explain themselves', () => {
+  assert.equal(formatWeekdayDay('2026-10-23'), 'пятница, 23 октября');
+  assert.equal(formatWeekdayDay('2026-10-25'), 'воскресенье, 25 октября');
 });

@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
 
@@ -33,6 +34,11 @@ def one_item_feed(title: str, link: str = "https://www.interfax.ru/business/1") 
         "<pubDate>Wed, 21 Oct 2026 09:00:00 +0300</pubDate>"
         "</item></channel></rss>"
     ).encode()
+
+
+def found(source, query: str) -> list:
+    """Вся выдача источника по запросу, без деления на страницы."""
+    return [article for page in source.pages(query, *MONTH) for article in page]
 
 
 def finds(query: str, title: str) -> bool:
@@ -107,7 +113,7 @@ class UnreachableSource:
     def __init__(self) -> None:
         self.calls = 0
 
-    def search(self, query: str, date_from: date, date_to: date) -> list:
+    def pages(self, query: str, date_from: date, date_to: date) -> Iterator[list]:
         self.calls += 1
         raise SourceError("Яндекс Новости не ответили")
 
@@ -116,7 +122,7 @@ def test_fallback_prefers_primary_source_when_it_works():
     primary, backup = FakeNewsSource(), FakeNewsSource()
     primary.articles["ставка"] = [raw_article("Новость из Яндекс Новостей")]
 
-    articles = FallbackSource(primary, backup).search("ставка", *MONTH)
+    articles = found(FallbackSource(primary, backup), "ставка")
 
     assert [article.title for article in articles] == ["Новость из Яндекс Новостей"]
     assert backup.calls == []
@@ -126,7 +132,7 @@ def test_fallback_uses_backup_when_primary_is_down():
     backup = FakeNewsSource()
     backup.articles["ставка"] = [raw_article("Новость из ленты Интерфакса")]
 
-    articles = FallbackSource(UnreachableSource(), backup).search("ставка", *MONTH)
+    articles = found(FallbackSource(UnreachableSource(), backup), "ставка")
 
     assert [article.title for article in articles] == ["Новость из ленты Интерфакса"]
 
@@ -136,13 +142,13 @@ def test_fallback_gives_primary_ten_minutes_to_recover():
     primary = UnreachableSource()
     source = FallbackSource(primary, FakeNewsSource(), monotonic=lambda: clock["now"])
 
-    source.search("ставка", *MONTH)
+    found(source, "ставка")
     clock["now"] = 300
-    source.search("ставка", *MONTH)
+    found(source, "ставка")
     assert primary.calls == 1
 
     clock["now"] = 601
-    source.search("ставка", *MONTH)
+    found(source, "ставка")
     assert primary.calls == 2
 
 
@@ -198,7 +204,7 @@ def test_fallback_reports_when_it_works_on_backup():
     source = FallbackSource(UnreachableSource(), FakeNewsSource(), monotonic=lambda: clock["now"])
     assert source.using_backup is False
 
-    source.search("ставка", *MONTH)
+    found(source, "ставка")
     assert source.using_backup is True
 
     clock["now"] = 601

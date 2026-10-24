@@ -6,6 +6,7 @@
 строку в container.py.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol
@@ -41,9 +42,34 @@ class BriefEvent:
     lead: str
     text: str  # текст главной статьи, если его удалось скачать; иначе пусто
     published_at: datetime
-    topic_ids: tuple[str, ...]
+    topic_ids: tuple[str, ...]  # первой идёт главная тема события
     score: float
     articles: tuple[BriefArticle, ...]
+
+    @property
+    def topic_id(self) -> str:
+        """Главная тема события — та, по которой парсер нашёл больше всего его заметок.
+        Она не зависит от компании: одно событие у всех относится к одной теме."""
+        return self.topic_ids[0] if self.topic_ids else ""
+
+
+class HasTopic(Protocol):
+    @property
+    def topic_id(self) -> str: ...
+
+
+def topic_leaders_first[Event: HasTopic](events: Iterable[Event]) -> list[Event]:
+    """Сначала главное событие каждой темы, потом остальные; внутри — прежний порядок.
+
+    Так первые места не займут перепечатки одного решения ЦБ, и агент увидит все темы
+    компании. Выбор зависит только от порядка важности, а не от того, какие тексты успели
+    скачаться: одни и те же новости дают агенту один и тот же вход.
+    """
+    leaders, others, seen = [], [], set()
+    for event in events:
+        (others if event.topic_id in seen else leaders).append(event)
+        seen.add(event.topic_id)
+    return leaders + others
 
 
 @dataclass(frozen=True)
@@ -84,7 +110,9 @@ class SummaryAgent(Protocol):
 
     def write_summary(self, brief: Brief, progress: RunProgress) -> dict:
         """Возвращает title, highlights, events, risks, opportunities, actions,
-        suggested_questions. Ссылки — только на id событий и статей из брифа."""
+        suggested_questions и, если есть, overview — вступительный абзац. Ссылки — только
+        на id событий и статей из брифа. Агент, который сам не справился и отдал сводку
+        чернового, сообщает это полем generator."""
 
     def answer(self, question: Question, news: NewsLookup, progress: RunProgress) -> dict:
         """Возвращает {"text": ...}; ссылка на статью — прямо в тексте: [art_…]. Сервер

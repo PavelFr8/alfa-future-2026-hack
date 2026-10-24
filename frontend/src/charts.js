@@ -6,10 +6,15 @@ import { h, uid } from './dom.js';
 import { formatNumber, formatShortDay } from './format.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-// Отступы графика по дням: сверху место под подпись пика, слева — под деления оси.
-const LAYOUT = { top: 24, plot: 150, axis: 28, lane: 16, left: 40, right: 16 };
-const TOOLTIP_GAP = 14;
-const PARTIAL_LABEL_WIDTH = 110;
+// Отступы графика по дням: сверху место под подпись пика, слева — под деления оси,
+// снизу — под даты и ряд дней с событиями.
+const LAYOUT = { top: 22, plot: 168, axis: 26, events: 20, left: 36, right: 2 };
+// Столбец не толще 24 px, между соседними — зазор цвета фона.
+const MAX_COLUMN = 24;
+const COLUMN_GAP = 3;
+const COLUMN_RADIUS = 4;
+const TOOLTIP_GAP = 10;
+const PARTIAL_LABEL_WIDTH = 120;
 // Уже этого подписи дат через неделю наезжают друг на друга.
 const NARROW_WIDTH = 480;
 
@@ -90,11 +95,12 @@ export function barList(items) {
   }));
 }
 
-// Статьи по дням: площадь под линией и подписанный пик, ниже — дорожки с днями рисков
-// и возможностей. Перекрестие с подсказкой ходит за мышью, а с клавиатуры — по стрелкам.
-// Дни до partialBefore затенены: данные за них неполные.
+// Статьи по дням — столбцами, а под датами ряд дней, на которые пришлись риски
+// и возможности. Подсказка ходит за мышью, а с клавиатуры — по стрелкам.
+// Дни до partialBefore бледнее: данные за них неполные.
 export function timelineChart({ days, values, lanes, label, describeDay, partialBefore = 0 }) {
   const last = values.length - 1;
+  const hasEvents = lanes.risk.length + lanes.opportunity.length > 0;
   // SVG перестраивается при смене ширины, а холст остаётся: его анимация не повторяется.
   const canvas = h('div', { class: 'timeline__canvas' });
   const tooltip = h('div', { class: 'chart-tooltip', role: 'status', hidden: true });
@@ -115,75 +121,84 @@ export function timelineChart({ days, values, lanes, label, describeDay, partial
 
   function render(width) {
     const ticks = axisTicks(Math.max(0, ...values));
-    const step = (width - LAYOUT.left - LAYOUT.right) / Math.max(1, last);
-    const x = (index) => round(LAYOUT.left + index * step);
+    const step = (width - LAYOUT.left - LAYOUT.right) / values.length;
+    const columnWidth = Math.max(2, Math.min(MAX_COLUMN, step - COLUMN_GAP));
+    const center = (index) => round(LAYOUT.left + step * (index + 0.5));
     const y = (value) => round(LAYOUT.top + LAYOUT.plot - (value / ticks.at(-1)) * LAYOUT.plot);
     const baseline = y(0);
-    const lanesTop = baseline + LAYOUT.axis;
-    const height = lanesTop + LAYOUT.lane * 2;
-
-    const line = values.map((value, index) => `${index ? 'L' : 'M'}${x(index)},${y(value)}`).join('');
+    const height = baseline + LAYOUT.axis + (hasEvents ? LAYOUT.events : 0);
     const peak = values.indexOf(Math.max(...values));
-    const crosshair = s('line', { class: 'timeline__crosshair', y1: LAYOUT.top - 8, y2: height });
-    const dot = s('circle', { class: 'timeline__dot', r: 4 });
-    const pointer = s('g', { class: 'timeline__pointer', visibility: 'hidden' }, crosshair, dot);
-    geometry = { width, step, x, y, pointer, crosshair, dot };
+    // Подписи у краёв выравниваем по краю столбца, чтобы они не вылезали за график.
+    const anchorAt = (index) => {
+      if (index === 0) return { x: round(center(index) - columnWidth / 2), 'text-anchor': 'start' };
+      if (index === last) return { x: round(center(index) + columnWidth / 2), 'text-anchor': 'end' };
+      return { x: center(index), 'text-anchor': 'middle' };
+    };
+
+    const columns = values.map((value, index) => {
+      // Даже одна статья видна: столбец не ниже 2 px.
+      const top = value > 0 ? Math.min(y(value), baseline - 2) : baseline;
+      const column = s('path', {
+        class: index < partialBefore ? 'timeline__column timeline__column--partial' : 'timeline__column',
+        d: columnPath(center(index), columnWidth, top, baseline),
+      });
+      column.style.setProperty('--i', String(index));
+      return column;
+    });
+    const hover = s('rect', {
+      class: 'timeline__hover',
+      y: LAYOUT.top - 10,
+      width: round(step),
+      height: baseline - LAYOUT.top + 10,
+      visibility: 'hidden',
+    });
+    geometry = { width, step, center, columns, hover };
 
     canvas.replaceChildren(s('svg', { width, height, viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' },
-      ...partialBand(partialBefore ? x(partialBefore) - step / 2 : 0, baseline),
+      hover,
       ...ticks.map((tick) => s('g', {},
         s('line', { class: tick ? 'timeline__grid' : 'timeline__baseline', x1: LAYOUT.left, x2: width - LAYOUT.right, y1: y(tick), y2: y(tick) }),
-        s('text', { class: 'timeline__tick', x: LAYOUT.left - 8, y: y(tick) + 4, 'text-anchor': 'end' }, formatNumber(tick)))),
+        s('text', { class: 'timeline__tick', x: LAYOUT.left - 10, y: y(tick) + 4, 'text-anchor': 'end' }, formatNumber(tick)))),
+      ...partialMark(partialBefore ? round(LAYOUT.left + step * partialBefore) : 0, baseline),
+      ...columns,
+      s('text', { class: 'timeline__peak-label', y: y(values[peak]) - 8, ...anchorAt(peak) }, formatNumber(values[peak])),
       ...dayLabelIndexes(values.length, width < NARROW_WIDTH ? 14 : 7).map((index) => s('text', {
         class: 'timeline__tick',
-        x: x(index),
         y: baseline + 18,
-        'text-anchor': index === last ? 'end' : 'middle',
+        ...anchorAt(index),
       }, formatShortDay(days[index]))),
-      s('path', { class: 'timeline__area', d: `${line}L${x(last)},${baseline}L${x(0)},${baseline}Z` }),
-      s('path', { class: 'timeline__line', d: line }),
-      s('circle', { class: 'timeline__peak', cx: x(peak), cy: y(values[peak]), r: 4 }),
-      s('text', { class: 'timeline__peak-label', x: x(peak), y: y(values[peak]) - 10, 'text-anchor': peakAnchor(peak, last) },
-        formatNumber(values[peak])),
-      ...['risk', 'opportunity'].flatMap((kind, row) => {
-        const laneY = lanesTop + LAYOUT.lane * row + LAYOUT.lane / 2;
-        return [
-          s('line', { class: 'timeline__lane', x1: LAYOUT.left, x2: width - LAYOUT.right, y1: laneY, y2: laneY }),
-          ...lanes[kind].map((index) => triangle(kind, x(index), laneY)),
-        ];
-      }),
-      pointer));
+      ...(hasEvents ? eventMarks(lanes, center, baseline + LAYOUT.axis + LAYOUT.events / 2) : [])));
     if (current !== null) show(current);
   }
 
   function show(index) {
     current = Math.min(last, Math.max(0, index));
     if (!geometry) return;
-    const { x, y } = geometry;
-    geometry.crosshair.setAttribute('x1', x(current));
-    geometry.crosshair.setAttribute('x2', x(current));
-    geometry.dot.setAttribute('cx', x(current));
-    geometry.dot.setAttribute('cy', y(values[current]));
-    geometry.pointer.setAttribute('visibility', 'visible');
+    const { center, step, columns, hover } = geometry;
+    columns.forEach((column, day) => column.classList.toggle('is-active', day === current));
+    hover.setAttribute('x', round(LAYOUT.left + step * current));
+    hover.setAttribute('visibility', 'visible');
     tooltip.replaceChildren(describeDay(current));
     tooltip.hidden = false;
-    // Подсказка встаёт сбоку от перекрестия, чтобы не закрывать сам день, и не выходит
-    // за края графика — на узком телефоне ей может не хватить места сбоку.
-    const onRight = x(current) < geometry.width / 2;
-    const left = onRight ? x(current) + TOOLTIP_GAP : x(current) - TOOLTIP_GAP - tooltip.offsetWidth;
+    // Подсказка встаёт сбоку от столбца, чтобы не закрывать его, и не выходит за края
+    // графика — на узком телефоне ей может не хватить места сбоку.
+    const onRight = center(current) < geometry.width / 2;
+    const side = step / 2 + TOOLTIP_GAP;
+    const left = onRight ? center(current) + side : center(current) - side - tooltip.offsetWidth;
     tooltip.style.left = `${Math.max(0, Math.min(left, geometry.width - tooltip.offsetWidth))}px`;
   }
 
   function hide() {
     current = null;
     tooltip.hidden = true;
-    geometry?.pointer.setAttribute('visibility', 'hidden');
+    geometry?.columns.forEach((column) => column.classList.remove('is-active'));
+    geometry?.hover.setAttribute('visibility', 'hidden');
   }
 
   element.addEventListener('pointermove', (event) => {
     if (!geometry) return;
     const offset = event.clientX - element.getBoundingClientRect().left - LAYOUT.left;
-    show(Math.round(offset / geometry.step));
+    show(Math.floor(offset / geometry.step));
   });
   element.addEventListener('pointerleave', () => {
     if (document.activeElement !== element) hide();
@@ -201,21 +216,33 @@ export function timelineChart({ days, values, lanes, label, describeDay, partial
   return element;
 }
 
-// Полоса под неполными днями; подпись — только если ей хватает места.
-function partialBand(edge, baseline) {
-  const width = edge - LAYOUT.left;
-  if (width <= 0) return [];
+// Столбец скруглён сверху и прям у оси: он растёт от нуля.
+function columnPath(cx, width, top, bottom) {
+  if (top >= bottom) return '';
+  const left = round(cx - width / 2);
+  const right = round(cx + width / 2);
+  const radius = Math.min(COLUMN_RADIUS, width / 2, bottom - top);
+  return `M${left},${bottom}V${round(top + radius)}Q${left},${top} ${round(left + radius)},${top}`
+    + `H${round(right - radius)}Q${right},${top} ${right},${round(top + radius)}V${bottom}Z`;
+}
+
+// Граница неполных дней — тонкая вертикаль; подпись слева от неё, если ей хватает места.
+function partialMark(edge, baseline) {
+  if (edge <= LAYOUT.left) return [];
   return [
-    s('rect', { class: 'timeline__partial', x: LAYOUT.left, y: LAYOUT.top - 8, width, height: baseline - LAYOUT.top + 8 }),
-    width > PARTIAL_LABEL_WIDTH
-      ? s('text', { class: 'timeline__partial-label', x: LAYOUT.left + 8, y: LAYOUT.top + 16 }, 'неполные данные')
+    s('line', { class: 'timeline__boundary', x1: edge, x2: edge, y1: LAYOUT.top - 10, y2: baseline }),
+    edge - LAYOUT.left > PARTIAL_LABEL_WIDTH
+      ? s('text', { class: 'timeline__partial-label', x: edge - 8, y: LAYOUT.top + 14, 'text-anchor': 'end' }, 'неполные данные')
       : null,
   ].filter(Boolean);
 }
 
-// Подпись пика у края графика не должна вылезать за него.
-function peakAnchor(index, last) {
-  if (index <= 1) return 'start';
-  if (index >= last - 1) return 'end';
-  return 'middle';
+// Дни событий под датами. Риск и возможность в один день встают друг над другом: рядом
+// они шире столбца и у края графика вылезли бы за него.
+function eventMarks(lanes, center, rowY) {
+  const both = new Set(lanes.risk.filter((index) => lanes.opportunity.includes(index)));
+  return ['risk', 'opportunity'].flatMap((kind) => lanes[kind].map((index) => {
+    const shift = both.has(index) ? (kind === 'risk' ? -5 : 5) : 0;
+    return triangle(kind, center(index), rowY + shift);
+  }));
 }

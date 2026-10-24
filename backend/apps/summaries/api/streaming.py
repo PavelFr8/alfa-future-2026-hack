@@ -12,6 +12,8 @@ from asgiref.sync import sync_to_async
 from django.core.serializers.json import DjangoJSONEncoder
 from django.http import StreamingHttpResponse
 
+from apps.news.application.executors import release_connection
+
 from ..application.runs import TERMINAL_EVENTS, close_if_abandoned
 from ..models import RunEvent
 
@@ -32,12 +34,7 @@ async def run_events(run_id: str, after: int = 0):
     last_seq = after
     started = last_sent = time.monotonic()
     while time.monotonic() - started < MAX_STREAM_SECONDS:
-        events = [
-            event
-            async for event in RunEvent.objects.filter(run_id=run_id, seq__gt=last_seq).order_by(
-                "seq"
-            )
-        ]
+        events = await events_after(run_id, last_seq)
         for event in events:
             yield encode(
                 event.seq, event.kind, {**event.data, "emitted_at": event.created_at.isoformat()}
@@ -59,6 +56,16 @@ async def run_events(run_id: str, after: int = 0):
             yield ": ping\n\n"
             last_sent = time.monotonic()
         await asyncio.sleep(POLL_SECONDS)
+
+
+@sync_to_async
+def events_after(run_id: str, seq: int) -> list[RunEvent]:
+    """Новые события работы. Соединение с базой сразу уходит обратно в пул: стрим живёт до
+    15 минут, и держи он соединение всё это время, сотня зрителей заняла бы всю базу."""
+    try:
+        return list(RunEvent.objects.filter(run_id=run_id, seq__gt=seq).order_by("seq"))
+    finally:
+        release_connection()
 
 
 def event_stream(run_id: str, after: int = 0) -> StreamingHttpResponse:

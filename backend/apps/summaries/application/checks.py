@@ -40,6 +40,8 @@ def keep_supported(draft: dict, brief: Brief) -> CheckedSummary:
     kept_events = {event["id"] for event in events}
     content = {
         "title": draft.get("title", ""),
+        # Вступление ИИ-агент пишет только по уже проверенным выводам, ссылок в нём нет.
+        "overview": draft.get("overview", ""),
         "events": events,
         "suggested_questions": list(draft.get("suggested_questions", []))[:MAX_SUGGESTED_QUESTIONS],
     }

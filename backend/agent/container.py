@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 import httpx
+from django.core.cache import caches
 
 from agent.llm import AgentError, GatewayLLM
 from agent.orchestrator import Orchestrator
@@ -83,6 +84,7 @@ def analysis_runner():
                 model=model,
                 max_tokens=output_tokens,
                 reasoning_effort=effort or None,
+                cache=caches["llm"],
             ),
             CompanyNewsTools(),
             review_llm=GatewayLLM(
@@ -92,9 +94,7 @@ def analysis_runner():
                 model=model,
                 max_tokens=output_tokens,
                 reasoning_effort=review_effort or None,
-            )
-            if review_effort != effort
-            else None,
+            ),
             strategy_llm=GatewayLLM(
                 client,
                 api_key=key,
@@ -102,9 +102,7 @@ def analysis_runner():
                 model=model,
                 max_tokens=output_tokens,
                 reasoning_effort=strategy_effort or None,
-            )
-            if strategy_effort != effort
-            else None,
+            ),
             max_total_tokens=total_tokens or None,
             max_schema_repairs=schema_repairs,
             partial_on_model_error=True,

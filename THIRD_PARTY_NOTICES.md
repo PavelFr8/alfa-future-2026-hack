@@ -7,6 +7,7 @@
 
 | Пакет | Лицензия | Зачем |
 |---|---|---|
+| Django | BSD-3-Clause | веб-фреймворк |
 | langchain-core, langgraph, langgraph-checkpoint, langgraph-prebuilt, langgraph-sdk, langchain-protocol, langsmith | MIT | шаблоны запросов, Runnable и граф этапов анализа |
 | pydantic, pydantic-core, annotated-types, typing-inspection, truststore | MIT | зависимости LangChain/LangGraph |
 | jsonpatch, jsonpointer, uuid-utils, httpx2, httpcore2, zstandard | BSD-3-Clause | зависимости LangChain/LangGraph |
@@ -16,7 +17,6 @@
 | ormsgpack | Apache-2.0 OR MIT | сериализация состояния графа |
 | xxhash | BSD-2-Clause | хеширование зависимости графа |
 | websockets | BSD-3-Clause | зависимость клиента графа |
-| Django | BSD-3-Clause | веб-фреймворк |
 | djangorestframework | BSD-3-Clause | API |
 | drf-spectacular | BSD-3-Clause | OpenAPI-схема и Swagger UI |
 | uvicorn | BSD-3-Clause | ASGI-сервер |
@@ -73,3 +73,19 @@
 | Сайты изданий | загрузка текста статей для анализа; тексты принадлежат издателям и не публикуются повторно |
 
 Парсер и черновой агент сводок не используют LLM и внешние AI-сервисы.
+
+## LLM-шлюз организаторов
+
+AI-компонент обращается к совместимому HTTP API, предоставленному организаторами
+кейса. Адреса и идентификаторы разрешённых моделей взяты из предоставленного документа
+«Новостная аналитика — Инструкция по ключам». Модель выбирается через `LLM_MODEL`;
+веса моделей не поставляются и локально не запускаются. Доступ и дневной бюджет
+определяются условиями организаторов. Реальная совместимость шлюза и качество
+моделей требуют проверки с ключом команды; unit-тесты используют подмену LLM.
+
+## Исследовательский пересчёт аудита
+
+`scripts/audit/requirements.txt` отдельно закрепляет pandas (BSD-3-Clause), numpy
+(BSD-3-Clause) и зависимости для локального пересчёта. Они не добавлены в runtime-образ.
+Скрипты и правила аудита происходят из предоставленного командой audit_bundle;
+исходные данные и сгенерированные витрины остаются локальными рабочими материалами.

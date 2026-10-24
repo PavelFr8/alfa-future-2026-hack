@@ -1,11 +1,9 @@
 """Поиск новостей для компании, тем или ключевых слов — главный сценарий парсера."""
 
-import logging
 import time
 import uuid
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
-from concurrent.futures import Executor, wait
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
@@ -13,16 +11,23 @@ from apps.companies.domain import CompanyProfile
 
 from ..config import ParserSettings
 from ..domain.articles import EnrichStatus
-from ..domain.catalog import derive_topics, keyword_topic, topic_by_id
+from ..domain.catalog import derive_topics, keyword_topic, known_topic, topic_by_id
 from ..domain.ranking import relevance_score
 from ..domain.topics import Freshness, TopicKind, TopicMatch, TopicSpec, freshness
 from ..models import Article, ArticleTopic, ToolCall, Topic
+from .loading import TopicLoader
 from .ports import Clock
-from .refresh import RefreshStatus, TopicRefresher
-
-logger = logging.getLogger(__name__)
 
 MAX_ALSO_REPORTED_BY = 5
+# Если две темы нашли поровну заметок о событии, главной считаем более общую: макро, потом
+# торговлю, отрасль, регион и запрос по словам.
+KIND_ORDER = (
+    TopicKind.MACRO,
+    TopicKind.TRADE,
+    TopicKind.INDUSTRY,
+    TopicKind.REGION,
+    TopicKind.QUERY,
+)
 # Ранжируем только самые свежие статьи периода, чтобы не тащить в память весь месяц.
 MAX_CANDIDATES = 1000
 
@@ -45,6 +50,8 @@ class SearchQuery:
     limit: int = 20
     include_text: bool = False
     caller: str = "api"
+    # Сколько ждать загрузку устаревших тем; по умолчанию — NEWS_SEARCH_BUDGET_SECONDS.
+    wait_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -83,9 +90,14 @@ class FoundArticle:
     also_reported_by: tuple[Outlet, ...]
     published_at: datetime
     enrich_status: str
-    topic_ids: tuple[str, ...]
+    topic_ids: tuple[str, ...]  # первой идёт главная тема события, см. topic_id
     score: float
     matched_by: tuple[str, ...]
+
+    @property
+    def topic_id(self) -> str:
+        """Главная тема события — та, по которой нашлось больше всего его заметок."""
+        return self.topic_ids[0] if self.topic_ids else ""
 
 
 @dataclass(frozen=True)
@@ -105,14 +117,12 @@ class NewsSearch:
     def __init__(
         self,
         *,
-        refresher: TopicRefresher,
-        executor: Executor,
+        loader: TopicLoader,
         clock: Clock,
         settings: ParserSettings,
         get_profile: Callable[[str], CompanyProfile | None],
     ) -> None:
-        self._refresher = refresher
-        self._executor = executor
+        self._loader = loader
         self._clock = clock
         self._settings = settings
         self._get_profile = get_profile
@@ -121,7 +131,8 @@ class NewsSearch:
         started = time.monotonic()
         now = self._clock.now()
         matches = self.resolve_topics(query)
-        loading, pending, failed = self._refresh_stale_topics(matches, now)
+        wait_seconds = query.wait_seconds or self._settings.search_budget_seconds
+        loading, pending, failed = self._refresh_stale_topics(matches, now, wait_seconds)
         date_from, date_to = self._period(query, now)
         articles = self._find_articles(matches, date_from, date_to, now, query)
         self._queue_for_text(articles, now)
@@ -186,7 +197,7 @@ class NewsSearch:
         return tuple(states)
 
     def _refresh_stale_topics(
-        self, matches: list[TopicMatch], now: datetime
+        self, matches: list[TopicMatch], now: datetime, wait_seconds: float
     ) -> tuple[set[str], set[str], set[str]]:
         """Догружает устаревшие темы, но ждёт не дольше бюджета: остальное доедет в фоне.
 
@@ -203,21 +214,8 @@ class NewsSearch:
             if freshness(fetched.get(match.spec.id), now, self._settings.topic_ttl)
             is not Freshness.FRESH
         ]
-        futures = {self._executor.submit(self._refresher.refresh, spec): spec.id for spec in stale}
-        done, not_done = wait(futures, timeout=self._settings.search_budget_seconds)
-
-        pending = {futures[future] for future in not_done}
-        failed = set()
-        for future in done:
-            topic_id = futures[future]
-            if future.exception():
-                logger.error("Тема %s упала при загрузке", topic_id, exc_info=future.exception())
-                failed.add(topic_id)
-            elif future.result().status is RefreshStatus.BUSY:
-                pending.add(topic_id)  # её прямо сейчас грузит другой запрос или worker
-            elif future.result().status is RefreshStatus.FAILED:
-                failed.add(topic_id)
-        return {spec.id for spec in stale}, pending, failed
+        report = self._loader.load(stale, wait_seconds)
+        return {spec.id for spec in stale}, set(report.pending), set(report.failed)
 
     def oldest_allowed_date(self) -> date:
         """Самый ранний день, за который у парсера есть новости (по местному времени)."""
@@ -251,7 +249,7 @@ class NewsSearch:
             )
             .distinct()
             .defer("text")
-            .order_by("-published_at")[:MAX_CANDIDATES]
+            .order_by("-published_at", "-id")[:MAX_CANDIDATES]
         )
         links = ArticleTopic.objects.filter(
             article_id__in=[article.pk for article in candidates], topic_id__in=list(match_by_topic)
@@ -264,11 +262,16 @@ class NewsSearch:
         for article in candidates:
             stories[article.cluster_id].append(article)
 
+        # Свежесть считаем от начала часа, а равные оценки различаем по id: в пределах часа
+        # одни и те же новости выстраиваются одинаково для всех компаний и всех запусков.
+        scored_at = now.replace(minute=0, second=0, microsecond=0)
         found = [
-            _describe_story(members, topics_by_article, match_by_topic, now)
+            _describe_story(members, topics_by_article, match_by_topic, scored_at)
             for members in stories.values()
         ]
-        found.sort(key=lambda article: (article.score, article.published_at), reverse=True)
+        found.sort(
+            key=lambda article: (article.score, article.published_at, article.id), reverse=True
+        )
         top = found[: query.limit]
         return _with_text(top) if query.include_text else top
 
@@ -305,7 +308,9 @@ def _saved_topic(topic_id: str) -> TopicSpec | None:
     topic = Topic.objects.filter(pk=topic_id).first()
     if topic is None:
         return None
-    return TopicSpec(topic.id, TopicKind(topic.kind), topic.title, tuple(topic.queries))
+    return known_topic(topic.id, topic.kind, topic.title) or TopicSpec(
+        topic.id, TopicKind(topic.kind), topic.title, tuple(topic.queries)
+    )
 
 
 def _describe_story(
@@ -314,12 +319,22 @@ def _describe_story(
     match_by_topic: dict[str, TopicMatch],
     now: datetime,
 ) -> FoundArticle:
-    members.sort(key=lambda article: article.published_at, reverse=True)
+    members.sort(key=lambda article: (article.published_at, article.id), reverse=True)
     main = members[0]
+    # Главная тема — та, по которой нашлось больше всего заметок о событии, а не самая важная
+    # для компании: тогда решение ЦБ у всех компаний — «Ключевая ставка», а не у кого-то
+    # «Розничная торговля». Событие оценивается весом главной темы, поэтому внутри темы
+    # порядок событий у всех компаний один, а вес компании решает, какие темы важнее.
+    found_by = Counter(topic_id for member in members for topic_id in topics_by_article[member.id])
     topic_ids = sorted(
-        {topic_id for member in members for topic_id in topics_by_article[member.id]}
+        found_by,
+        key=lambda topic_id: (
+            -found_by[topic_id],
+            KIND_ORDER.index(match_by_topic[topic_id].spec.kind),
+            topic_id,
+        ),
     )
-    best_match = max((match_by_topic[topic_id] for topic_id in topic_ids), key=lambda m: m.weight)
+    main_match = match_by_topic[topic_ids[0]]
     other_outlets = dict.fromkeys(
         Outlet(member.source_name, member.source_domain)
         for member in members[1:]
@@ -340,13 +355,12 @@ def _describe_story(
         enrich_status=main.enrich_status,
         topic_ids=tuple(topic_ids),
         score=relevance_score(
-            topic_weight=best_match.weight,
+            topic_weight=main_match.weight,
             published_at=main.published_at,
             now=now,
-            source_domain=main.source_domain,
-            cluster_size=len(members),
+            source_domains=[member.source_domain for member in members],
         ),
-        matched_by=best_match.matched_by,
+        matched_by=main_match.matched_by,
     )
 
 

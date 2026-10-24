@@ -33,7 +33,7 @@ def test_import_loads_companies_and_their_largest_counterparties(data_dir):
     company = Company.objects.get(pk="U_1")
     assert company.trade_countries == ["ГРУЗИЯ", "АЗЕРБАЙДЖАН"]
     assert company.revenue == 44_400_000_000
-    suppliers = company.counterparties.filter(role="supplier")
+    suppliers = company.counterparties.filter(role="payee")
     assert list(suppliers.values_list("counterparty_id", "okved_code")) == [
         ("U_4", "49.41.2"),
         ("U_999", ""),

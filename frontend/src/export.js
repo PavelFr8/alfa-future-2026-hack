@@ -5,6 +5,10 @@ import { formatDateTime, formatDay } from './format.js';
 const IMPACT = { risk: 'риск', opportunity: 'возможность', neutral: 'фон' };
 
 export function toMarkdown(result, messages = []) {
+  if (result.expert_analysis?.final_report?.markdown) {
+    const dialogue = messages.map(m => `**${m.author === 'user' ? 'Вопрос' : 'Ответ'}:** ${m.text}`).join('\n\n');
+    return result.expert_analysis.final_report.markdown + (dialogue ? `\n\n## Вопросы и ответы\n\n${dialogue}\n` : '');
+  }
   const numbers = new Map(result.sources.map((source, index) => [source.id, index + 1]));
   const events = new Map(result.events.map((event) => [event.id, event]));
   const cite = (articleIds) => articleIds.map((id) => numbers.get(id)).filter(Boolean).map((n) => `[${n}]`).join('');

@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from django.conf import settings
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 from apps.companies.importer import COMPANIES_FILE, PAYMENTS_FILE
 from apps.companies.models import Company
@@ -37,7 +37,10 @@ class Command(BaseCommand):
             )
             payments_csv = None
 
-        report = import_dataset(companies_csv, payments_csv, top_n=top_counterparties)
+        try:
+            report = import_dataset(companies_csv, payments_csv, top_n=top_counterparties)
+        except ValueError as error:
+            raise CommandError(str(error)) from None
         if report.skipped_ids:
             self.stderr.write(
                 self.style.WARNING(

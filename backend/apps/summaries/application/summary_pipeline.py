@@ -9,6 +9,7 @@ from concurrent.futures import Executor, as_completed
 from concurrent.futures import TimeoutError as WaitTimeout
 from datetime import date, datetime, timedelta
 
+from django.conf import settings
 from django.db.models import Count, Min
 from django.db.models.functions import TruncDate
 
@@ -33,7 +34,7 @@ from .wording import agree, count, in_outlets
 NEWS_BUDGET_SECONDS = 40
 READ_BUDGET_SECONDS = 15
 CANDIDATE_EVENTS = 200
-EVENTS_FOR_AGENT = 20
+EVENTS_FOR_AGENT = 20  # Hard cap; configured limit is checked by settings.
 ARTICLES_TO_READ = 8
 ARTICLES_PER_EVENT = 6
 TOP_OUTLETS = 3
@@ -58,9 +59,10 @@ class SummaryPipeline:
         # Считаем сразу после поиска, чтобы цифры графиков совпали со статистикой сводки.
         coverage = self._coverage_details(topics)
         stories = self._events(summary, progress)
-        chosen = stories[:EVENTS_FOR_AGENT]
+        chosen = stories[: settings.SUMMARY_EVENTS_FOR_AGENT]
         texts = self._reading(chosen, progress)
         brief = Brief(
+            company_id=summary.company_id,
             company_title=run.user.client.company_title,
             industry=profile.okved_name,
             region=profile.region,
@@ -86,6 +88,11 @@ class SummaryPipeline:
             "audience": {"role": brief.role, "title": brief.role_title},
             "generator": self._agent.name,
             **checked.content,
+            **(
+                {key: draft[key] for key in ("expert_analysis", "expert_sections")}
+                if "expert_analysis" in draft
+                else {}
+            ),
             "sources": _sources(brief, checked),
             "coverage": coverage,
             "stats": {
@@ -279,7 +286,7 @@ class SummaryPipeline:
             caller=f"summary:{summary.user.get_username()}",
         )
         stories = list(self._parser.search.search(query).articles)
-        chosen = min(len(stories), EVENTS_FOR_AGENT)
+        chosen = min(len(stories), settings.SUMMARY_EVENTS_FOR_AGENT)
         progress.step(
             "events",
             StepStatus.DONE,

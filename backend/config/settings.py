@@ -27,6 +27,9 @@ INSTALLED_APPS = [
     "apps.companies",
     "apps.news",
     "apps.summaries",
+    "apps.analysis",
+    "apps.datasets",
+    "apps.payments",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -166,3 +169,11 @@ NEWS = {
     "TIMEZONE": os.environ.get("NEWS_TIMEZONE", "Europe/Moscow"),
     "RETENTION_DAYS": int(os.environ.get("NEWS_RETENTION_DAYS", "90")),
 }
+
+ANALYSIS_REPORTS_DIR = Path(
+    os.environ.get("ANALYSIS_REPORTS_DIR", str(BASE_DIR.parent / "artifacts" / "reports"))
+)
+
+SUMMARY_EVENTS_FOR_AGENT = int(os.environ.get("SUMMARY_EVENTS_FOR_AGENT", "5"))
+if not 1 <= SUMMARY_EVENTS_FOR_AGENT <= 20:
+    raise ImproperlyConfigured("SUMMARY_EVENTS_FOR_AGENT must be between 1 and 20.")

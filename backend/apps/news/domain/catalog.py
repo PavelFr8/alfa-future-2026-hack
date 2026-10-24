@@ -237,7 +237,7 @@ def describe_reason(reason: str) -> str:
     if name == "keywords":
         return f"Запрос: {value}"
     if reason.startswith("контрагент"):
-        partner = "покупателя" if "(customer)" in reason else "поставщика"
+        partner = "плательщика" if "(payer)" in reason else "получателя платежей"
         return f"Отрасль крупного {partner}"
     return reason
 
@@ -310,7 +310,30 @@ def _trade_topics(profile: CompanyProfile) -> list[TopicMatch]:
 
 
 def _counterparty_topics(profile: CompanyProfile, skip: set[str]) -> list[TopicMatch]:
-    """Отрасли крупнейших поставщиков и покупателей: их проблемы быстро становятся нашими."""
+    """Отрасли наблюдаемых платёжных связей; экономическая роль неизвестна."""
+    if profile.snapshot_id:
+        by_topic = {}
+        for exposure in profile.sector_exposure:
+            if exposure["okved2"] == "__UNPROFILED__":
+                continue
+            spec = industry_topic(exposure["okved2"], "")
+            if spec.id in skip:
+                continue
+            share = float(exposure["share"])
+            reason = (
+                f"наблюдаемый {exposure['direction']} поток: ОКВЭД {exposure['okved2']}, "
+                f"доля {share:.4f} от всего потока без самопереводов"
+            )
+            current = by_topic.get(spec.id)
+            weight = min(0.8, 0.2 + 0.6 * share)
+            by_topic[spec.id] = TopicMatch(
+                spec,
+                max(weight, current.weight if current else 0),
+                (*(current.matched_by if current else ()), reason),
+            )
+        return sorted(by_topic.values(), key=lambda item: (-item.weight, item.spec.id))[
+            :MAX_COUNTERPARTY_INDUSTRIES
+        ]
     topics = []
     seen = set(skip)
     for link in sorted(profile.counterparties, key=lambda link: link.amount, reverse=True):

@@ -34,7 +34,7 @@ def topics_of(profile: CompanyProfile) -> dict:
 
 
 def link(company_id: str, okved_code: str, amount: int) -> CounterpartyLink:
-    return CounterpartyLink(company_id, CounterpartyRole.SUPPLIER, amount, okved_code, "")
+    return CounterpartyLink(company_id, CounterpartyRole.PAYEE, amount, okved_code, "")
 
 
 def test_industry_topic_prefers_okved_group_over_division():
@@ -114,7 +114,7 @@ def test_counterparty_industries_are_added_once_and_skip_own_industry():
 
     topics = topics_of(profile)
 
-    assert topics["industry:trucking"].matched_by == ("контрагент U_4 (supplier), ОКВЭД 49.41.2",)
+    assert topics["industry:trucking"].matched_by == ("контрагент U_4 (payee), ОКВЭД 49.41.2",)
     assert "industry:construction" in topics
     assert "industry:it" not in topics
 
@@ -151,8 +151,8 @@ def test_topic_by_id_knows_macro_and_industry_topics():
         ("AMOUNT_WORKERS_FNS_GRADATION=101-250", "Численность персонала: 101–250"),
         ("REGION=Свердловская область", "Регион работы: Свердловская область"),
         ("все компании", "Важно для любого бизнеса"),
-        ("контрагент U_107247 (supplier), ОКВЭД 53.20.3", "Отрасль крупного поставщика"),
-        ("контрагент U_58918 (customer), ОКВЭД 81.10", "Отрасль крупного покупателя"),
+        ("контрагент U_107247 (payee), ОКВЭД 53.20.3", "Отрасль крупного получателя платежей"),
+        ("контрагент U_58918 (payer), ОКВЭД 81.10", "Отрасль крупного плательщика"),
         ("keywords=цены на медь", "Запрос: цены на медь"),
         ("что-то новое", "что-то новое"),
     ],

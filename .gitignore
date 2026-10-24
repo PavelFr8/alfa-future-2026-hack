@@ -236,3 +236,8 @@ cython_debug/
 # Лендинг команды: готовая сборка и src/lib — часть репозитория, а не мусор сборки Python.
 !landing/dist/
 !landing/src/lib/
+
+# Windows download metadata
+*:Zone.Identifier
+.coverage
+.coverage.*

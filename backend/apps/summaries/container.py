@@ -10,7 +10,7 @@ from .application.answer_pipeline import AnswerPipeline
 from .application.brief import SummaryAgent
 from .application.runs import RunService
 from .application.summary_pipeline import SummaryPipeline
-from .infrastructure.draft_agent import DraftAgent
+from .infrastructure.expert_agent import ExpertAgent
 
 # Одновременных работ немного, а внутри каждой темы и статьи грузятся параллельно.
 RUN_THREADS = 4
@@ -42,10 +42,10 @@ def use_runner(runner: RunService | None) -> None:
 
 @cache
 def _default_runner() -> RunService:
-    # Настоящий агент появится здесь вместо DraftAgent: контракт — в application/brief.py.
+    # Экспертный движок создаёт отдельное состояние и LLM-клиенты на каждую работу.
     return build_runner(
         parser=get_parser(),
-        agent=DraftAgent(),
+        agent=ExpertAgent(),
         executor=DatabaseThreadPool(RUN_THREADS),
         step_executor=DatabaseThreadPool(STEP_THREADS),
     )

@@ -57,6 +57,7 @@ class Brief:
     period_to: date
     topics: tuple[BriefTopic, ...]
     events: tuple[BriefEvent, ...]
+    company_id: str = ""
 
     def topic(self, topic_id: str) -> BriefTopic | None:
         return next((topic for topic in self.topics if topic.id == topic_id), None)

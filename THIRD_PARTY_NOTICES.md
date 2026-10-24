@@ -7,6 +7,15 @@
 
 | Пакет | Лицензия | Зачем |
 |---|---|---|
+| langchain-core, langgraph, langgraph-checkpoint, langgraph-prebuilt, langgraph-sdk, langchain-protocol, langsmith | MIT | шаблоны запросов, Runnable и граф этапов анализа |
+| pydantic, pydantic-core, annotated-types, typing-inspection, truststore | MIT | зависимости LangChain/LangGraph |
+| jsonpatch, jsonpointer, uuid-utils, httpx2, httpcore2, zstandard | BSD-3-Clause | зависимости LangChain/LangGraph |
+| requests, requests-toolbelt, tenacity, distro | Apache-2.0 | зависимости LangChain/LangGraph |
+| sniffio | MIT OR Apache-2.0 | определение async runtime |
+| orjson | MPL-2.0 AND (Apache-2.0 OR MIT) | сериализация зависимости графа |
+| ormsgpack | Apache-2.0 OR MIT | сериализация состояния графа |
+| xxhash | BSD-2-Clause | хеширование зависимости графа |
+| websockets | BSD-3-Clause | зависимость клиента графа |
 | Django | BSD-3-Clause | веб-фреймворк |
 | djangorestframework | BSD-3-Clause | API |
 | drf-spectacular | BSD-3-Clause | OpenAPI-схема и Swagger UI |

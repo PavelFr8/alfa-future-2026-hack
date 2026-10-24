@@ -767,3 +767,6 @@ a.source__title:hover {
     break-inside: avoid;
   }
 }
+
+.expert-text { white-space: pre-wrap; }
+.expert-report .event { margin-block: 16px; overflow-wrap: anywhere; }

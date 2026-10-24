@@ -35,7 +35,6 @@ NEWS_BUDGET_SECONDS = 40
 READ_BUDGET_SECONDS = 15
 CANDIDATE_EVENTS = 200
 EVENTS_FOR_AGENT = 20  # Hard cap; configured limit is checked by settings.
-ARTICLES_TO_READ = 8
 ARTICLES_PER_EVENT = 6
 TOP_OUTLETS = 3
 CHART_OUTLETS = 8
@@ -299,7 +298,7 @@ class SummaryPipeline:
         """Скачивает тексты главных статей, если их ещё нет. Без текстов агент работает
         по заголовкам и анонсам — хуже, но работает."""
         progress.check_cancelled()
-        to_read = chosen[:ARTICLES_TO_READ]
+        to_read = chosen
         waiting = [story.id for story in to_read if story.enrich_status == EnrichStatus.PENDING]
 
         def report(done: int) -> None:

@@ -27,6 +27,10 @@ class Completion:
     usage: dict = field(default_factory=dict)
 
 
+class InvalidJSONCompletion(CompletionError):
+    """A completed response whose JSON envelope cannot be parsed."""
+
+
 class GatewayLLM:
     def __init__(
         self,
@@ -124,4 +128,4 @@ class GatewayLLM:
                 },
             )
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            raise CompletionError("LLM вернула некорректный JSON-ответ.") from None
+            raise InvalidJSONCompletion("LLM вернула некорректный JSON-ответ.") from None

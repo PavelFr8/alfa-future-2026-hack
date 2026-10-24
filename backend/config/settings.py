@@ -174,6 +174,10 @@ ANALYSIS_REPORTS_DIR = Path(
     os.environ.get("ANALYSIS_REPORTS_DIR", str(BASE_DIR.parent / "artifacts" / "reports"))
 )
 
-SUMMARY_EVENTS_FOR_AGENT = int(os.environ.get("SUMMARY_EVENTS_FOR_AGENT", "5"))
+SUMMARY_EVENTS_FOR_AGENT = int(os.environ.get("SUMMARY_EVENTS_FOR_AGENT", "20"))
 if not 1 <= SUMMARY_EVENTS_FOR_AGENT <= 20:
     raise ImproperlyConfigured("SUMMARY_EVENTS_FOR_AGENT must be between 1 and 20.")
+
+BANK_MATERIALS_DIR = Path(
+    os.environ.get("BANK_MATERIALS_DIR", str(DATA_DIR / "raw" / "analyzy-alfa"))
+)

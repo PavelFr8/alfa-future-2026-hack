@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation
 
 from agent.metrics import payment_diagnostics
 
-PROSE_FIELDS = ("inference", "alternative", "decision", "verification")
+PROSE_FIELDS = ("inference", "alternative", "decision", "verification", "client_takeaway")
 CHECK_DIMENSIONS = ("evidence", "inference", "decision", "scope", "distinct")
 
 PAYMENT_LABELS = {
@@ -177,7 +177,7 @@ def inference_issues(finding):
         r"крупнейш\w*\s+(?:измеренн\w*\s+)?участник[^.!?]{0,70}групп",
     )
     for field in PROSE_FIELDS:
-        text = finding[field]
+        text = finding.get(field, "")
         if re.search(
             r"\b(?:workers|fact_ids|company_evidence|payment_stats|has_foreign_trade|expert_ids)\b",
             text,
@@ -292,7 +292,7 @@ def validate_grounded_finding(finding, company, catalog, facts=(), bank_sources=
     )
     source_words = {word.casefold() for word in re.findall(r"[A-Za-zА-Яа-яЁё]+", source_text)}
     for field in PROSE_FIELDS:
-        for word in re.findall(r"[A-Za-zА-Яа-яЁё]+", finding[field]):
+        for word in re.findall(r"[A-Za-zА-Яа-яЁё]+", finding.get(field, "")):
             if (
                 re.search(r"[A-Za-z]", word)
                 and re.search(r"[А-Яа-яЁё]", word)
@@ -364,9 +364,14 @@ def grounding_integrity(report):
     errors, by_id = [], {}
     for source in report.get("bank_sources", []):
         try:
-            if date.fromisoformat(source["published_at"][:10]) > date.fromisoformat(
-                report["as_of"][:10]
-            ):
+            dates = [
+                date.fromisoformat(source[key][:10])
+                for key in ("published_at", "available_at")
+                if source.get(key)
+            ]
+            if not dates:
+                errors.append("bank_sources: invalid_publication_date")
+            elif any(value > date.fromisoformat(report["as_of"][:10]) for value in dates):
                 errors.append("bank_sources: future_material")
         except (KeyError, TypeError, ValueError):
             errors.append("bank_sources: invalid_publication_date")

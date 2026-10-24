@@ -345,6 +345,8 @@ def percent(value):
 
 
 def safe_url(value):
+    if re.fullmatch(r"/api/v1/bank-materials/[A-Za-z0-9_-]+/(?:#page=\d+)?", value or ""):
+        return value
     try:
         parts = urlsplit(value or "")
     except ValueError:
@@ -463,23 +465,12 @@ def card_evidence_table(card):
 
 
 def bank_paragraphs(report, draft):
-    sources = {source["source_id"]: source for source in report.get("bank_sources", [])}
     result = []
     if draft.get("bank_view"):
         result.append(
-            {"text": "Сопоставление с аналитикой банка: " + draft["bank_view"], "references": []}
-        )
-    for evidence in draft.get("bank_evidence", []):
-        source = sources[evidence["source_id"]]
-        result.append(
             {
-                "text": "Альфа-Банк, "
-                + source["published_at"][:10]
-                + ", стр. "
-                + str(source.get("page", "—"))
-                + ": «"
-                + evidence["quote"]
-                + "»",
+                "text": "Применение аналитики банка к компании — вывод ИИ-аналитика: "
+                + draft["bank_view"],
                 "references": [],
             }
         )
@@ -563,6 +554,72 @@ def expert_document_sections(report):
                 "table": table,
                 "items": evidence_links(report, [card["id"]]),
             }
+        )
+    all_cards = report.get("strategy_cards", []) + report.get("expert_cards", [])
+    by_block = {
+        ("strategy-" if card in strategies else "expert-") + card["id"]: card for card in all_cards
+    }
+    for block in blocks:
+        takeaway = (
+            by_block.get(block["id"], {})
+            .get("grounding", {})
+            .get("draft", {})
+            .get("client_takeaway")
+        )
+        if takeaway:
+            block["paragraphs"].insert(
+                0, {"text": "Персональный вывод: " + takeaway, "references": []}
+            )
+    bank_by_id = {source["source_id"]: source for source in report.get("bank_sources", [])}
+    quotes = list(
+        dict.fromkeys(
+            (e["source_id"], e["quote"])
+            for card in all_cards
+            for e in card["grounding"]["draft"].get("bank_evidence", [])
+        )
+    )
+    if quotes:
+        blocks.insert(
+            0,
+            {
+                "id": "alfa-bank-analysis",
+                "title": "Аналитика Альфа-Банка",
+                "paragraphs": [
+                    {
+                        "text": bank_by_id[sid]["title"]
+                        + " · "
+                        + (
+                            bank_by_id[sid].get("date_label")
+                            or bank_by_id[sid]["published_at"][:10]
+                        )
+                        + " · стр. "
+                        + str(bank_by_id[sid]["page"])
+                        + ": «"
+                        + quote
+                        + "»",
+                        "references": [],
+                    }
+                    for sid, quote in quotes
+                ]
+                + [
+                    {
+                        "text": (
+                            "Выше — цитаты банка. Персональные выводы ниже сформированы "
+                            "ИИ-аналитиком и не являются индивидуальным заключением "
+                            "Альфа-Банка по компании."
+                        ),
+                        "references": [],
+                    }
+                ],
+                "table": None,
+                "items": [
+                    {
+                        "text": "Оригинал: " + bank_by_id[sid]["title"],
+                        "url": safe_url(bank_by_id[sid].get("url")),
+                    }
+                    for sid in dict.fromkeys(s for s, _ in quotes)
+                ],
+            },
         )
     blocks.append(
         {
@@ -777,7 +834,9 @@ def render_html(title, report, blocks):
     parts = [
         '<!doctype html><html lang="ru"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        f"<title>{esc(title)}</title><style>{STYLE}</style></head><body><main>",
+        f"<title>{esc(title)}</title><style>{STYLE}"
+        ".bank-analysis { border: 2px solid #ef3124; border-radius: 16px; "
+        "padding: 24px; background: #fff8f7; }</style></head><body><main>",
         f'<header><p class="meta">БИЗНЕС-АНАЛИТИКА · {esc(report["as_of"][:10])}</p>'
         f"<h1>{esc(title)}</h1>",
         '<span class="badge">'
@@ -788,7 +847,8 @@ def render_html(title, report, blocks):
     parts += [f'<li><a href="#{block["id"]}">{esc(block["title"])}</a></li>' for block in blocks]
     parts.append("</ol></nav>")
     for block in blocks:
-        parts.append(f'<section id="{block["id"]}"><h2>{esc(block["title"])}</h2>')
+        style = ' class="bank-analysis"' if block["id"] == "alfa-bank-analysis" else ""
+        parts.append(f'<section id="{block["id"]}"{style}><h2>{esc(block["title"])}</h2>')
         for item in block["paragraphs"]:
             parts.append(f"<p>{esc(item['text'])}</p>")
             if item["references"]:

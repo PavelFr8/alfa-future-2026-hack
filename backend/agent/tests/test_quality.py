@@ -78,3 +78,23 @@ def test_news_rate_is_supported_only_by_a_cited_verified_quote():
     assert unsupported_quantities(finding, {}, [fact]) == []
     finding["fact_ids"] = []
     assert unsupported_quantities(finding, {}, [fact]) == ["14%"]
+
+
+@pytest.mark.parametrize(
+    "quote,claim",
+    [
+        ("Цена ₽90.", "Цена 90 рублей."),
+        ("Объём ₽3,5 млрд.", "Объём 3,5 млрд рублей."),
+        ("Объём ₽20 млн.", "Объём 20 млн рублей."),
+    ],
+)
+def test_ruble_prefix_preserves_monetary_magnitude(quote, claim):
+    fact = {"id": "F1", "evidence": [{"quote": quote}]}
+    finding = {"company_fields": [], "fact_ids": ["F1"], "explanation": claim}
+    assert unsupported_quantities(finding, {}, [fact]) == []
+
+
+def test_ruble_prefix_with_magnitude_does_not_authorize_unscaled_amount():
+    fact = {"id": "F1", "evidence": [{"quote": "Объём ₽20 млн."}]}
+    finding = {"company_fields": [], "fact_ids": ["F1"], "explanation": "Объём 20 рублей."}
+    assert unsupported_quantities(finding, {}, [fact])

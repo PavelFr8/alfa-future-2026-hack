@@ -254,3 +254,14 @@
     font-size: 16px;
   }
 }
+
+.chat__suggestions { margin-top: 12px; gap: 6px; }
+.chat__suggestions .suggestion { font-size: 11px; line-height: 1.4; text-align: left; }
+.chat__suggestions .suggestion:disabled { opacity: .5; cursor: wait; }
+.message__section + .message__section { margin-top: 16px; }
+.message__section h3 { font-size: 12px; font-weight: 700; margin: 0 0 7px; color: var(--text-secondary); }
+.message__section p { margin: 6px 0; }
+.message__section ul { padding-left: 18px; margin: 8px 0; }
+.message__section li + li { margin-top: 8px; }
+.message__section--bank { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; }
+.message__section--bank h3 { color: var(--accent); }

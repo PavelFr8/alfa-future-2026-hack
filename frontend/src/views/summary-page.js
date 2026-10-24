@@ -49,7 +49,7 @@ export function renderSummaryPage(main, { summaryId, account, onCreated, onChang
       showReport(detail.result, finished, detail.messages, detail.pending_run_id);
     } else if (detail.run?.status === 'running') {
       const runId = detail.run.run_id;
-      showProgress(() => runId);
+      showProgress(() => runId, detail.run);
       follow((after) => api.runEvents(runId, after, controller.signal));
     } else {
       chain = createChainView({ kind: 'summary', snapshot: detail.run ?? { status: 'failed', steps: [] } });
@@ -57,9 +57,10 @@ export function renderSummaryPage(main, { summaryId, account, onCreated, onChang
     }
   }
 
-  function showProgress(currentRunId) {
+  function showProgress(currentRunId, snapshot = null) {
     chain = createChainView({
       kind: 'summary',
+      snapshot,
       onStop: () => {
         const runId = currentRunId();
         if (runId) api.cancelRun(runId).catch(() => {});

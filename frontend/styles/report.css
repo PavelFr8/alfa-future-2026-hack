@@ -770,3 +770,57 @@ a.source__title:hover {
 
 .expert-text { white-space: pre-wrap; }
 .expert-report .event { margin-block: 16px; overflow-wrap: anywhere; }
+
+.expert-report { display: grid; gap: 20px; min-width: 0; }
+.expert-bank { border: 2px solid var(--accent); border-radius: 20px; padding: 24px; background: var(--surface); box-shadow: 0 6px 24px #ef31240a; }
+.expert-bank__heading { display: flex; gap: 14px; align-items: center; }
+.expert-bank__heading h2 { font-size: 23px; line-height: 1.2; margin: 3px 0; }
+.expert-bank__mark { display: grid; place-items: center; width: 44px; height: 48px; flex: 0 0 44px; border-radius: 12px; background: var(--accent); color: white; font-size: 31px; font-weight: 700; }
+.expert-eyebrow { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; color: var(--accent); font-weight: 700; margin: 0; }
+.expert-bank__material { margin-top: 20px; }
+.expert-bank__meta { color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.expert-bank blockquote { margin: 10px 0; padding: 14px 18px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; font-size: 15px; line-height: 1.65; white-space: pre-wrap; }
+.expert-bank__scope { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 18px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.expert-section-title { margin-top: 14px; }
+.expert-section-title h2 { font-size: 22px; line-height: 1.3; margin: 0 0 7px; }
+.expert-section-title p { font-size: 13px; color: var(--text-secondary); line-height: 1.6; margin: 0; }
+.expert-opinion { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 24px; min-width: 0; overflow-wrap: anywhere; scroll-margin-top: 90px; }
+.expert-opinion--risk { border-top: 3px solid var(--risk); }
+.expert-opinion--opportunity { border-top: 3px solid var(--chance); }
+.expert-opinion__meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--text-tertiary); }
+.expert-impact { display: inline-block; padding: 6px 10px; border-radius: 8px; font-weight: 700; background: var(--surface-muted); }
+.expert-impact--risk { background: var(--risk-bg); color: var(--risk); }
+.expert-impact--opportunity { background: var(--chance-bg); color: var(--chance); }
+.expert-opinion h3 { font-size: 19px; line-height: 1.4; margin: 16px 0; }
+.expert-field { margin: 18px 0; }
+.expert-field h4, .expert-bank-application h4 { font-size: 12px; line-height: 1.5; color: var(--text-secondary); font-weight: 700; margin: 0 0 7px; }
+.expert-field p, .expert-bank-application p, .expert-detail p { font-size: 14px; line-height: 1.75; margin: 8px 0; white-space: pre-wrap; }
+.expert-field--main { border-left: 3px solid var(--border-strong); padding-left: 15px; }
+.expert-field--main p { font-size: 15px; }
+.expert-field--action, .expert-field--next { padding: 14px 16px; background: var(--surface-muted); border-radius: 12px; }
+.expert-detail { border-top: 1px solid var(--border); padding: 14px 0; }
+.expert-detail summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text-secondary); line-height: 1.5; }
+.expert-detail[open] summary { margin-bottom: 12px; }
+.expert-bank-application { margin: 18px 0; padding: 18px; border: 2px solid #ef3124; border-radius: 12px; background: var(--surface); }
+.expert-bank-application h4 { color: var(--text); font-size: 15px; }
+.expert-bank-application .expert-eyebrow { color: var(--accent, #ef3124); font-weight: 800; }
+.expert-coverage { margin: 20px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
+.expert-opinion__sources { display: grid; gap: 8px; font-size: 12px; line-height: 1.6; border-top: 1px solid var(--border); padding-top: 14px; }
+.expert-report a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.expert-report a:hover { color: var(--accent); }
+.expert-report table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.6; }
+.expert-report th, .expert-report td { padding: 9px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.expert-uncovered { padding: 18px; border: 1px solid var(--border); border-radius: 12px; }
+@media (max-width: 600px) {
+  .expert-bank, .expert-opinion { padding: 18px; border-radius: 14px; }
+  .expert-bank__heading h2 { font-size: 20px; }
+  .expert-bank blockquote { padding: 12px; font-size: 14px; }
+}
+@media print {
+  .expert-bank { border: 2px solid #ef3124; }
+  .expert-opinion, .expert-bank { box-shadow: none; }
+  .expert-detail { display: block; }
+  .expert-impact { print-color-adjust: exact; }
+}
+
+.expert-bank-application .expert-bank-application__scope { font-size: 12px; color: var(--text-secondary); }

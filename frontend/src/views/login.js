@@ -84,6 +84,7 @@ function field(id, label, control) {
 function brandPanel() {
   return h('aside', { class: 'login__brand' },
     brand(),
+    h('a', { class: 'button button--secondary', href: '/#team' }, 'Команда и презентация проекта'),
     h('div', { class: 'login__pitch' },
       h('h2', {}, 'Новости, которые влияют на ваш бизнес'),
       h('p', {}, 'Сводка по отрасли, рынкам и контрагентам компании — с рисками, возможностями и ссылкой на источник для каждого вывода.'),

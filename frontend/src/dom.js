@@ -57,6 +57,7 @@ export function toast(message) {
 
 // Ссылки из ответа сервера открываем, только если это обычный http(s)-адрес.
 export function safeUrl(value) {
+  if (/^\/api\/v1\/bank-materials\/[A-Za-z0-9_-]+\/(?:#page=\d+)?$/.test(value)) return value;
   try {
     const url = new URL(value);
     return ['http:', 'https:'].includes(url.protocol) ? url.href : null;

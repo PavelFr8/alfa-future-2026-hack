@@ -87,6 +87,7 @@ class RunService:
             "started",
             {
                 "run_id": run.pk,
+                "started_at": run.created_at.isoformat(),
                 "kind": run.kind,
                 "summary_id": run.summary_id,
                 "conversation_id": run.summary.conversation_id,
@@ -158,13 +159,23 @@ def snapshot(run: Run) -> dict:
     steps: dict[str, dict] = {}
     for event in run.events.filter(kind="step").order_by("seq"):
         step_id = event.data["id"]
-        steps[step_id] = {**steps.get(step_id, {}), **event.data}
+        previous = steps.get(step_id, {})
+        steps[step_id] = {
+            **previous,
+            **event.data,
+            "started_at": previous.get("started_at") or event.created_at.isoformat(),
+            "finished_at": event.created_at.isoformat()
+            if event.data.get("status") != "running"
+            else None,
+        }
     duration_ms = None
     if run.finished_at:
         duration_ms = round((run.finished_at - run.created_at).total_seconds() * 1000)
     error = run.events.filter(kind="error").order_by("-seq").first()
     return {
         "run_id": run.pk,
+        "started_at": run.created_at.isoformat(),
+        "finished_at": run.finished_at.isoformat() if run.finished_at else None,
         "kind": run.kind,
         "status": run.status,
         "steps": list(steps.values()),

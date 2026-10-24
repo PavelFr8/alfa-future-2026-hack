@@ -17,6 +17,7 @@ from typing import Protocol, TypedDict
 from jsonschema import Draft202012Validator
 from langgraph.graph import END, START, StateGraph
 
+from agent.completion import analysis_completion
 from agent.evidence import bind_source_quote, validate_recommendation_evidence
 from agent.expert_workflow import ExpertWorkflow, card_hash, compact_card, review_card
 from agent.grounding import (
@@ -26,7 +27,13 @@ from agent.grounding import (
     uncovered_news_facts,
     validate_grounded_finding,
 )
-from agent.llm import AgentError, Completion, CompletionError, GatewayUnavailable
+from agent.llm import (
+    AgentError,
+    Completion,
+    CompletionError,
+    GatewayUnavailable,
+    InvalidJSONCompletion,
+)
 from agent.metrics import payment_diagnostics
 from agent.quality import unsupported_quantities
 from agent.reporting import claims_catalog, publish
@@ -268,7 +275,7 @@ class Orchestrator(ExpertWorkflow):
             self.strategy_llm
             if role == "strategist"
             else self.review_llm
-            if role in {"reviewer", "reasoned_reviewer", "strategy_reviewer"}
+            if role in {"reviewer", "reasoned_reviewer", "strategy_reviewer", "followup_reviewer"}
             else self.llm
         )
         output_schema = contract_schema(schema())
@@ -278,6 +285,13 @@ class Orchestrator(ExpertWorkflow):
                 if role == "news_expert"
                 else output_schema["properties"]["findings"]["items"]["properties"]
             )
+            if getattr(self, "require_client_takeaway", False):
+                card_schema = (
+                    output_schema
+                    if role == "news_expert"
+                    else output_schema["properties"]["findings"]["items"]
+                )
+                card_schema["required"].append("client_takeaway")
             fields["observations"]["items"]["enum"] = list(payload["observations"])
             fields["fact_ids"]["items"]["enum"] = [item["id"] for item in payload["facts"]]
             fields["company_fields"]["items"]["enum"] = list(payload["company"]["company_evidence"])
@@ -308,6 +322,16 @@ class Orchestrator(ExpertWorkflow):
             evidence["items"]["properties"]["source_id"]["enum"] = [
                 source["source_id"] for source in payload.get("sources", [])
             ]
+        if role == "followup":
+            output_schema["properties"]["fact_ids"]["items"]["enum"] = [
+                item["id"] for item in payload.get("facts", [])
+            ]
+            output_schema["properties"]["company_fields"]["items"]["enum"] = list(
+                payload["company"]["company_evidence"]
+            )
+            output_schema["properties"]["bank_evidence"]["items"]["properties"]["source_id"][
+                "enum"
+            ] = [item["source_id"] for item in payload.get("bank_sources", [])]
         if role == "analyst":
             fields = output_schema["properties"]["findings"]["items"]["properties"]
             fields["fact_ids"]["items"]["enum"] = [item["id"] for item in payload.get("facts", [])]
@@ -349,6 +373,7 @@ class Orchestrator(ExpertWorkflow):
         if role == "report_writer":
             payload = {**payload, "allowed_references": list(payload["claims"])}
         request_payload = payload
+        json_retries = 0
         while True:
             call_limit = (
                 47
@@ -397,6 +422,21 @@ class Orchestrator(ExpertWorkflow):
                     }
                 )
                 trace.append(entry)
+                if (
+                    isinstance(error, InvalidJSONCompletion)
+                    and json_retries < self.max_schema_repairs
+                ):
+                    json_retries += 1
+                    entry["response_retry"] = "invalid_json"
+                    request_payload = {
+                        **payload,
+                        "repair_instruction": (
+                            "Предыдущий ответ не является корректным JSON-объектом. "
+                            "Повтори ответ строго по JSON Schema, "
+                            "без Markdown и пояснений вне JSON."
+                        ),
+                    }
+                    continue
                 raise IncompleteAnalysis(f"Этап {role}: {error}", trace) from None
             except AgentError as error:
                 raise AgentError(f"Этап {role}: {error}") from None
@@ -1098,7 +1138,7 @@ class Orchestrator(ExpertWorkflow):
                 )
         if not state["findings"]:
             limitations.append("Недостаточно подтверждённых данных для персональных выводов.")
-        return {
+        result = {
             "schema_version": "4.0" if self.grounded else "3.0",
             "pipeline": "grounded" if self.grounded else "legacy",
             "bank_sources": deepcopy(state.get("bank_sources", [])),
@@ -1137,6 +1177,9 @@ class Orchestrator(ExpertWorkflow):
             "limitations": list(dict.fromkeys(limitations)),
             "payment_diagnostics": payment_diagnostics(state["company"]),
         }
+        if self.expert_pipeline:
+            result.update(analysis_completion(result))
+        return result
 
     @staticmethod
     def _check_evidence(facts, sources):

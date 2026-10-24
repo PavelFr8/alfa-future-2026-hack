@@ -181,6 +181,7 @@ class GroundedFinding(StrictSerializer):
         allow_empty=True,
         max_length=10,
     )
+    client_takeaway = serializers.CharField(min_length=30, max_length=480, required=False)
     inference = serializers.CharField(min_length=50, max_length=3000)
     alternative = serializers.CharField(min_length=25, max_length=1200)
     decision = serializers.CharField(min_length=25, max_length=1200)

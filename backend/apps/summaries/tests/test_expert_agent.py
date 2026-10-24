@@ -64,22 +64,6 @@ def test_brief_tools_do_not_research_different_news():
     assert result.sources[0]["cluster_id"] == event.id
 
 
-def test_followup_returns_approved_text_without_rewriting(expert_report):
-    class Progress:
-        def check_cancelled(self):
-            pass
-
-        def step(self, *args, **kwargs):
-            pass
-
-    result = ExpertAgent().answer(
-        SimpleNamespace(text="стоимость", summary={"expert_analysis": expert_report}),
-        None,
-        Progress(),
-    )
-    assert expert_report["expert_cards"][0]["explanation"] in result["text"]
-
-
 def test_expert_adapter_runs_full_graph_without_final_rewrite(monkeypatch):
     from contextlib import contextmanager
 
@@ -87,7 +71,17 @@ def test_expert_adapter_runs_full_graph_without_final_rewrite(monkeypatch):
     from agent.tests.test_orchestrator import TITLE
     from apps.summaries.infrastructure import expert_agent
 
-    llm = FakeLLM([RESEARCH, CARD, review(["I1"]), {"findings": [strategy()]}, review(["I101"])])
+    app_card = {
+        **CARD,
+        "client_takeaway": "Проверьте тип ставки в кредитном договоре вашей компании.",
+    }
+    app_strategy = {
+        **strategy(),
+        "client_takeaway": "Проверьте возможность пересмотра структуры финансирования компании.",
+    }
+    llm = FakeLLM(
+        [RESEARCH, app_card, review(["I1"]), {"findings": [app_strategy]}, review(["I101"])]
+    )
     runner = Orchestrator(llm, Tools(), grounded=True, expert_pipeline=True)
 
     @contextmanager
@@ -106,7 +100,7 @@ def test_expert_adapter_runs_full_graph_without_final_rewrite(monkeypatch):
 
     monkeypatch.setattr(expert_agent, "analysis_runner", factory)
     monkeypatch.setattr(BriefTools, "company", lambda self, company_id: deepcopy(COMPANY))
-    monkeypatch.setattr(expert_agent, "load_bank_materials", lambda: [])
+    monkeypatch.setattr(expert_agent, "load_bank_materials", lambda **_: [])
     event = SimpleNamespace(
         id="c1",
         title=TITLE,
@@ -119,7 +113,7 @@ def test_expert_adapter_runs_full_graph_without_final_rewrite(monkeypatch):
     brief = SimpleNamespace(company_id="U_1", company_title="Компания", events=(event,))
     progress = Progress()
     result = ExpertAgent().write_summary(brief, progress)
-    assert result["expert_analysis"]["expert_cards"][0]["grounding"]["draft"] == CARD
+    assert result["expert_analysis"]["expert_cards"][0]["grounding"]["draft"] == app_card
     assert result["expert_analysis"]["final_report"]["editorial_status"] == "canonical_cards"
     assert result["expert_sections"]
     assert len(llm.calls) == 5

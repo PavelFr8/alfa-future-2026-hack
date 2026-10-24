@@ -67,7 +67,7 @@ class CompanyNewsTools:
                     "matched_by": list(item.matched_by),
                 }
             )
-        bank_sources = load_bank_materials()
+        bank_sources = load_bank_materials(company=company, keywords=keywords)
         if not bank_sources:
             limitations.append("Материалы банка для даты анализа недоступны.")
         if not sources:

@@ -8,6 +8,7 @@ import { count, formatDateTime, formatDay, inOutlets } from '../format.js';
 import { icon } from '../icons.js';
 import { showSource } from '../popover.js';
 import { coverageSection, periodDays } from './coverage.js';
+import { renderExpertAnalysis } from './expert-report.js';
 
 const SOURCES_SHOWN = 8;
 const IMPACTS = {
@@ -37,9 +38,9 @@ export function renderReport(result, { chain, getMessages }) {
   return h('article', { class: 'report', 'aria-labelledby': 'report-title' },
     header(result, chain, getMessages),
     result.generator === 'draft' ? draftNotice() : null,
-    highlights(result, sources),
     coverageSection(result),
-    ...(result.expert_analysis ? [expertCards(result.expert_sections)] : [
+    highlights(result, sources),
+    ...(result.expert_analysis ? [renderExpertAnalysis(result.expert_analysis, result.expert_sections)] : [
       findings(result, sources), actions(result, sources), events(result, sources)]),
     sourceList(result),
     h('p', { class: 'report__disclaimer' },
@@ -240,20 +241,4 @@ function sourceList(result) {
     }, `Показать все источники (${items.length})`)
     : null;
   return section('report-sources', 'Источники', h('ol', { class: 'sources' }, items), more);
-}
-
-
-function expertCards(sections) {
-  return h('section', { class: 'expert-report' }, ...sections.map(block =>
-    h('article', { class: 'event', id: block.id },
-      h('h2', {}, block.title),
-      ...block.paragraphs.map(p => h('p', { class: 'expert-text' }, p.text)),
-      block.table ? h('table', {},
-        h('thead', {}, h('tr', {}, ...block.table.headers.map(t => h('th', {}, t)))),
-        h('tbody', {}, ...block.table.rows.map(row => h('tr', {}, ...row.map(t => h('td', {}, t)))))) : null,
-      ...block.items.map(item => {
-        const url = /^#expert-I[0-9]+$/.test(item.url || '') ? item.url : safeUrl(item.url);
-        return h('p', {}, url ? h('a', { href: url, ...(url.startsWith('#') ? {} :
-          { target: '_blank', rel: 'noopener noreferrer' }) }, item.text) : item.text);
-      }))));
 }

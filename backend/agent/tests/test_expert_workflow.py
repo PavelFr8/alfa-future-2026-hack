@@ -202,7 +202,9 @@ def test_bank_excerpt_is_not_available_before_publication_date():
 
     from agent.bank_materials import load_bank_materials
 
-    assert load_bank_materials(as_of=date(2026, 9, 6)) == []
+    rows = load_bank_materials(as_of=date(2026, 9, 6))
+    assert all(row["published_at"][:10] <= "2026-09-06" for row in rows)
+    assert not any(row["source_id"] == "BANK_ALFA_7M26_P1" for row in rows)
 
 
 def test_republication_of_canonical_cards_never_invokes_editor(tmp_path, monkeypatch):

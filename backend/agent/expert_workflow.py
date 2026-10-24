@@ -45,7 +45,7 @@ def preserve_supported_fields(previous, candidate, checks):
     if all(
         checks.get(key, {}).get("supported", False) for key in ("evidence", "inference", "scope")
     ):
-        fields.extend(("inference", "alternative"))
+        fields.extend(("inference", "alternative", "client_takeaway"))
     if checks.get("decision", {}).get("supported", False):
         fields.extend(("decision", "verification"))
     if checks.get("evidence", {}).get("supported", False):

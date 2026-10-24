@@ -45,7 +45,9 @@ class BriefTools(CompanyNewsTools):
             )
             if not event.text:
                 limitations.append(f"Статья {article.id}: доступен только заголовок и анонс.")
-        return ResearchContext(company, sources, limitations, load_bank_materials())
+        return ResearchContext(
+            company, sources, limitations, load_bank_materials(company=company, keywords=keywords)
+        )
 
 
 class ExpertAgent:
@@ -57,6 +59,7 @@ class ExpertAgent:
             with analysis_runner() as runner:
                 if not runner.expert_pipeline:
                     raise AgentError("Для сводок задайте LLM_PIPELINE=expert.")
+                runner.require_client_takeaway = True
                 runner.tools = BriefTools(brief)
                 runner.publish_report = False
                 current_role = ["researcher"]
@@ -74,7 +77,13 @@ class ExpertAgent:
         progress.check_cancelled()
         if not check_sources(report)["all_supported"]:
             raise StepFailed("expert", "Анализ не прошёл проверку доказательств.")
-        progress.step("expert", StepStatus.DONE, "Экспертный анализ проверен")
+        progress.step(
+            "expert",
+            StepStatus.DONE,
+            "Проверенная часть анализа готова"
+            if report.get("status") == "partial"
+            else "Экспертный анализ проверен",
+        )
         return summary_payload(publish(report), brief)
 
     @staticmethod
@@ -92,29 +101,13 @@ class ExpertAgent:
         progress.step("expert", StepStatus.RUNNING, titles.get(role, "Проверяю анализ"))
 
     def answer(self, question, news, progress):
-        # Answer from approved cards verbatim: no unreviewed second interpretation.
-        progress.check_cancelled()
-        progress.step("answer", StepStatus.RUNNING, "Нахожу проверенные выводы по вопросу")
-        report = question.summary.get("expert_analysis", {})
-        words = {w.lower().strip(".,?!«»") for w in question.text.split() if len(w) >= 4}
-        facts = {f["id"]: f for f in report.get("facts", [])}
-        cards = report.get("findings", [])
-        ranked = sorted(
-            cards, key=lambda c: sum(w in c["explanation"].lower() for w in words), reverse=True
-        )
-        selected = [c for c in ranked if any(w in c["explanation"].lower() for w in words)][:3]
-        blocks = []
-        for card in selected:
-            ids = dict.fromkeys(
-                e["source_id"] for fid in card["fact_ids"] for e in facts[fid]["evidence"]
-            )
-            blocks.append(card["explanation"] + " " + " ".join(f"[{i}]" for i in ids))
-        progress.step("answer", StepStatus.DONE, "Проверенные выводы найдены")
-        return {
-            "text": "\n\n".join(blocks)
-            or "В проверенном анализе нет вывода по этому вопросу. "
-            "Уточните событие или тему; новые предположения не проверены."
-        }
+        from .followup import answer_question
+
+        try:
+            with analysis_runner() as runner:
+                return answer_question(runner, question, progress)
+        except AgentError as error:
+            raise StepFailed("answer", str(error)) from None
 
 
 def summary_payload(report, brief):

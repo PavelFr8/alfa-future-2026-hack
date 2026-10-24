@@ -17,6 +17,16 @@ QUANTITY = re.compile(
 )
 
 
+def quantity_text(text):
+    """Normalize the ruble prefix used by publishers before matching typed literals."""
+    return re.sub(
+        r"₽\s*([-−+]?\d+(?:[ \u00a0]\d{3})*(?:[.,]\d+)?)(?:\s*(млрд|млн|тыс\.?))?",
+        lambda match: " ".join(part for part in (match[1], match[2], "руб.") if part),
+        text,
+        flags=re.I,
+    )
+
+
 def quantity_kind(key, evidence):
     """Do not let an identifier/count validate money, or money validate a share."""
     unit = evidence.get("unit", "")
@@ -60,7 +70,7 @@ def unsupported_quantities(finding, company, facts=()):
         if fact["id"] not in cited_fact_ids:
             continue
         for evidence in fact.get("evidence", []):
-            for match in QUANTITY.finditer(evidence["quote"]):
+            for match in QUANTITY.finditer(quantity_text(evidence["quote"])):
                 literal, unit = match.groups()
                 number = Decimal(
                     literal.replace(" ", "")
@@ -80,7 +90,7 @@ def unsupported_quantities(finding, company, facts=()):
                 kind = "share" if unit == "%" or unit.startswith("процент") else "money"
                 values[kind].append(number)
     errors = []
-    for match in QUANTITY.finditer(finding["explanation"]):
+    for match in QUANTITY.finditer(quantity_text(finding["explanation"])):
         literal, unit = match.groups()
         number = Decimal(
             literal.replace(" ", "").replace("\u00a0", "").replace(",", ".").replace("−", "-")

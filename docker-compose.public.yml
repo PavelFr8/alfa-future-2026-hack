@@ -1,0 +1,26 @@
+# Публикация на сервере с доменом: Caddy сам получает сертификаты HTTPS и проксирует в nginx.
+# docker compose -f docker-compose.yml -f docker-compose.public.yml up --build -d --wait
+# Нужны DOMAIN и STAFF_DOMAIN в .env и DNS-записи обоих имён на IP сервера.
+services:
+  caddy:
+    image: caddy:2.11.6-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      STAFF_DOMAIN: ${STAFF_DOMAIN:?Set STAFF_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Сертификаты переживают пересоздание контейнера: иначе Let's Encrypt упрётся в лимит выдачи.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      nginx:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

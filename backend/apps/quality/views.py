@@ -25,6 +25,7 @@ from .metrics import (
     format_value,
 )
 from .models import ExpertReview
+from .trace import model_calls
 
 PERIODS = (1, 7, 30)
 DEFAULT_PERIOD = 7
@@ -111,6 +112,7 @@ def review(request, summary_id: str):
             # У черновой сводки нет готового документа: эксперт читает её выводы.
             "findings": result.get("risks", []) + result.get("opportunities", []),
             "offers": result.get("offers", []),
+            "log": model_calls(report.get("trace", [])),
             "dialogue": summary.messages.exclude(run__status__in=UNANSWERED),
             "feedback": [
                 {"item": item, "answer": plain_text(item.message.text) if item.message else ""}

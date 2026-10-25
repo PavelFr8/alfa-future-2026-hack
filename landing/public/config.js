@@ -7,6 +7,7 @@ window.ALFA_ANALYTICS_CONFIG = Object.freeze({
   mode: 'demo',
   parentOrigin: '',
   theme: 'light',
-  // Наш модуль «Анализ бизнеса»: в Docker и локально он отдаётся по адресу /app/.
-  analysisUrl: './app/'
+  // Наш модуль «Анализ бизнеса» открывается как из банка: демо-банк подписывает ссылку,
+  // и клиент входит без пароля. Если демо-банк выключен, он сам ведёт на вход в /app/.
+  analysisUrl: './sso/demo-bank/'
 });

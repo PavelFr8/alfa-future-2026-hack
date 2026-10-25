@@ -1,0 +1,11 @@
+# Лендинг и модуль — на основном домене, админка — на своём поддомене. У адресов разные cookie,
+# поэтому вход клиентом в модуле не выкидывает сотрудника из админки.
+{$DOMAIN} {
+	redir /admin* https://{$STAFF_DOMAIN}{uri}
+	reverse_proxy nginx:80
+}
+
+{$STAFF_DOMAIN} {
+	redir / /admin/
+	reverse_proxy nginx:80
+}

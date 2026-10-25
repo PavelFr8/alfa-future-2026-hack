@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 from apps.quality import views
 from apps.quality.models import ExpertReview
 from apps.quality.tests.factories import expert_report, summary_with_run
+from apps.quality.trace import model_calls
 from apps.summaries.models import Feedback, Run, Summary
 
 pytestmark = pytest.mark.django_db
@@ -102,3 +103,40 @@ def test_report_command_fails_on_a_metric_below_target(django_user_model, capsys
         call_command("quality_report", "--fail-on-alert")
 
     assert "! Сводки без сбоя: 0% (цель ≥ 95%)" in capsys.readouterr().out
+
+
+def test_review_page_shows_every_model_call_of_the_agent(staff_client, summary):
+    page = staff_client.get(f"/admin/monitoring/summaries/{summary.pk}/").content.decode()
+
+    assert "Журнал вызовов модели" in page
+    assert "Эксперт по событию" in page
+    assert "Ревьюер стратегии" in page
+
+
+def test_model_calls_count_tokens_and_hide_recovered_failures():
+    log = model_calls(
+        [
+            {"role": "bank_search"},
+            {
+                "role": "news_expert",
+                "model": "z-ai/glm-5.3-flash",
+                "prompt_version": "v1",
+                "prompt_sha256": "bb505098d8db4a96ba1c31e9",
+                "card_ids": ["I1"],
+                "usage": {"prompt_tokens": 19633, "completion_tokens": 1045},
+                "duration_ms": 16312,
+                "error": "stage_incomplete",
+                "recovered": True,
+            },
+            {"role": "strategist", "model": "m", "error": "gateway_unavailable"},
+        ]
+    )
+
+    expert, strategist = log.calls
+    assert (expert.role, expert.prompt, expert.cards) == (
+        "Эксперт по событию",
+        "v1 · bb505098d8db",
+        "I1",
+    )
+    assert (expert.seconds, expert.failed, strategist.failed) == (16.3, False, True)
+    assert log.total_tokens == 20678

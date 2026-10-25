@@ -38,6 +38,7 @@
 | onnxruntime | MIT | CPU-инференс локальных моделей |
 | pypdf | BSD-3-Clause | сканы страниц из PDF аналитики банка для распознавания |
 | pillow | MIT-CMU | перекодирование сканов в JPEG перед распознаванием |
+| PyJWT | MIT | проверка подписанной ссылки входа из интернет-банка |
 | snowballstemmer | BSD-3-Clause | русский стемминг для BM25 |
 | numpy | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | матрица векторов и локальное ранжирование |
 
@@ -77,6 +78,7 @@
 | `python:3.12-slim-bookworm` | PSF-2.0, пакеты Debian — по своим лицензиям |
 | `postgres:17-bookworm` | PostgreSQL License |
 | `nginx:stable-alpine` | BSD-2-Clause |
+| `caddy:2.11.6-alpine` | Apache-2.0 |
 
 ## Данные и внешние сервисы
 

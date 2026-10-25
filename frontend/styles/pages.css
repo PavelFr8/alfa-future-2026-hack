@@ -158,6 +158,20 @@
   gap: 8px;
 }
 
+.demo-accounts__bank {
+  justify-self: start;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.demo-accounts__bank:hover,
+.demo-accounts__bank:focus-visible {
+  color: var(--accent-hover);
+  text-decoration: underline;
+}
+
 .demo-account {
   display: flex;
   align-items: center;

@@ -1,0 +1,54 @@
+{% load static %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Альфа-Бизнес Онлайн — демо-стенд</title>
+  <link rel="icon" href="/app/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app/styles/tokens.css">
+  <link rel="stylesheet" href="{% static 'accounts/bank.css' %}">
+</head>
+<body>
+  <header class="bank-bar">
+    <span class="bank-mark" aria-hidden="true">А</span>
+    <span class="bank-name">Альфа-Бизнес Онлайн</span>
+    <span class="bank-badge">демо-стенд</span>
+  </header>
+  <main class="bank-page">
+    <h1>Откройте «Анализ бизнеса» прямо из банка</h1>
+    <p class="bank-lead">
+      Клиент уже вошёл в интернет-банк, поэтому второй пароль ему не нужен. Банк подписывает
+      ссылку, в которой сказано, кто клиент, его компания и роль, — и модуль открывается сразу.
+    </p>
+    <p class="bank-note">На стенде выберите, кем вы вошли в банк. В настоящем банке этого шага нет.</p>
+
+    <ul class="bank-clients">
+      {% for account in clients %}
+        <li>
+          <form method="post">
+            {% csrf_token %}
+            <button class="bank-client" name="client" value="{{ account.user.username }}">
+              <span class="bank-client__company">{{ account.company_title }}</span>
+              <span class="bank-client__person">{{ account.user.get_full_name|default:account.user.username }} · {{ account.get_role_display }}</span>
+              <span class="bank-client__id">{{ account.company_id }}</span>
+              <span class="bank-client__go">Анализ бизнеса <span aria-hidden="true">→</span></span>
+            </button>
+          </form>
+        </li>
+      {% empty %}
+        <li class="bank-empty">Демо-клиенты не созданы: задайте DEMO_CLIENT_PASSWORD и перезапустите сервис migrate.</li>
+      {% endfor %}
+    </ul>
+
+    <section class="bank-how" aria-labelledby="how-title">
+      <h2 id="how-title">Как это устроено</h2>
+      <ol>
+        <li><strong>Банк подписывает ссылку.</strong> JWT с общим секретом: номер клиента, компания, роль.</li>
+        <li><strong>Модуль проверяет её.</strong> Подпись, срок — {{ minutes }} минут, и что по ссылке ещё не входили.</li>
+        <li><strong>Клиент внутри.</strong> Компанию и роль модуль берёт из ссылки, а не из запроса браузера.</li>
+      </ol>
+      <p><a href="/app/">Войти по логину и паролю</a></p>
+    </section>
+  </main>
+</body>
+</html>

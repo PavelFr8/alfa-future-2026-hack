@@ -14,6 +14,8 @@ async def health(request):
 
 urlpatterns = [
     path("health/", health, name="health"),
+    # Мониторинг качества — до админки: её последний маршрут ловит все адреса под /admin/.
+    path("", include("apps.quality.urls")),
     path("admin/", admin.site.urls),
     path("api/v1/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.summaries.urls")),

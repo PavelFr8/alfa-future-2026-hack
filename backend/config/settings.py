@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.analysis",
     "apps.datasets",
     "apps.payments",
+    "apps.quality",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

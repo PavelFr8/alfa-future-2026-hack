@@ -1,0 +1,143 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'quality/monitoring.css' %}">{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Начало</a> › Мониторинг качества
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <div class="quality-toolbar">
+    <nav class="quality-periods" aria-label="Период">
+      {% for option in periods %}
+        <a href="?days={{ option }}"{% if option == days %} aria-current="page"{% endif %}>
+          {% if option == 1 %}Сутки{% else %}{{ option }} дней{% endif %}
+        </a>
+      {% endfor %}
+    </nav>
+    <span class="quality-quiet">{{ report.since|date:"d.m.Y H:i" }} — {{ report.until|date:"d.m.Y H:i" }} UTC</span>
+    <a href="{% url 'quality:metrics' %}?days={{ days }}">JSON для мониторинга</a>
+  </div>
+
+  {% if report.alerts %}
+    <div class="quality-alerts" role="status">
+      <p>Не дотягивают до цели: {{ report.alerts|length }}</p>
+      <ul>
+        {% for metric in report.alerts %}<li>{{ metric.title }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  {% for title, metrics in groups %}
+    <section class="quality-group" aria-labelledby="group-{{ forloop.counter }}">
+      <h2 id="group-{{ forloop.counter }}">{{ title }}</h2>
+      <div class="quality-tiles">
+        {% for metric in metrics %}
+          <article class="quality-tile{% if metric.status == 'alert' %} quality-tile--alert{% endif %}">
+            <h3>{{ metric.title }}</h3>
+            <p class="quality-tile__value">{{ metric.value }}</p>
+            {% if metric.target %}<p class="quality-tile__target">{{ metric.target }}</p>{% endif %}
+            <span class="quality-status quality-status--{{ metric.status }}">
+              <span class="quality-status__icon" aria-hidden="true">{{ metric.status_icon }}</span>{{ metric.status_label }}
+            </span>
+            {% if metric.hint %}<p class="quality-tile__hint">{{ metric.hint }}</p>{% endif %}
+          </article>
+        {% endfor %}
+      </div>
+    </section>
+  {% endfor %}
+
+  <div class="quality-columns">
+    <section class="quality-section" aria-labelledby="days-title">
+      <h2 id="days-title">Сводки по дням</h2>
+      <div class="quality-chart" aria-hidden="true">
+        {% for column in chart %}
+          <div class="quality-chart__column" title="{{ column.day|date:'d.m' }}: {{ column.total }}">
+            <div class="quality-chart__bar">
+              {% for kind, label, count, height in column.parts %}
+                <span class="quality-chart__part quality-chart__part--{{ kind }}" style="height: {{ height }}%" title="{{ column.day|date:'d.m' }}, {{ label }}: {{ count }}"></span>
+              {% endfor %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+      <div class="quality-chart__labels" aria-hidden="true">
+        {% for column in chart %}<span>{% if column.label %}{{ column.day|date:"d.m" }}{% endif %}</span>{% endfor %}
+      </div>
+      <ul class="quality-legend">
+        <li><span class="quality-legend__swatch quality-legend__swatch--completed"></span>Полные</li>
+        <li><span class="quality-legend__swatch quality-legend__swatch--partial"></span>С ограничениями</li>
+        <li><span class="quality-legend__swatch quality-legend__swatch--failed"></span>Сбой</li>
+      </ul>
+      <details>
+        <summary>Таблица</summary>
+        <table>
+          <thead><tr><th>День</th><th>Полные</th><th>С ограничениями</th><th>Сбой</th></tr></thead>
+          <tbody>
+            {% for day in report.days %}
+              <tr><td>{{ day.day|date:"d.m.Y" }}</td><td>{{ day.completed }}</td><td>{{ day.partial }}</td><td>{{ day.failed }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </details>
+    </section>
+
+    <section class="quality-section" aria-labelledby="reasons-title">
+      <h2 id="reasons-title">Почему не помогло</h2>
+      {% if report.reasons %}
+        <ul class="quality-reasons">
+          {% for reason, times in report.reasons %}<li><span>{{ reason }}</span><strong>{{ times }}</strong></li>{% endfor %}
+        </ul>
+      {% else %}
+        <p class="quality-quiet">Клиенты не называли причин за этот период.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="quality-columns">
+    <section class="quality-section" aria-labelledby="queue-title">
+      <h2 id="queue-title">Прочитать эксперту</h2>
+      {% if queue %}
+        <table>
+          <thead><tr><th>Сводка</th><th>Компания и роль</th><th>Почему</th></tr></thead>
+          <tbody>
+            {% for row in queue %}
+              <tr>
+                <td><a href="{% url 'quality:review' row.summary.pk %}">{{ row.summary.created_at|date:"d.m H:i" }}</a></td>
+                <td>{{ row.summary.company_id }}, {{ row.summary.role }}</td>
+                <td>{{ row.reason }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="quality-quiet">Все сводки периода проверены.</p>
+      {% endif %}
+    </section>
+
+    <section class="quality-section" aria-labelledby="complaints-title">
+      <h2 id="complaints-title">Оценки «не помогло»</h2>
+      {% if complaints %}
+        <table>
+          <thead><tr><th>Когда</th><th>Что</th><th>Причины и комментарий</th></tr></thead>
+          <tbody>
+            {% for row in complaints %}
+              <tr>
+                <td><a href="{% url 'quality:review' row.feedback.summary_id %}">{{ row.feedback.updated_at|date:"d.m H:i" }}</a></td>
+                <td>{% if row.answer %}Ответ: {{ row.answer|truncatechars:80 }}{% else %}Вся сводка{% endif %}</td>
+                <td>{{ row.reasons|join:", " }}{% if row.feedback.comment %}<br><span class="quality-quiet">{{ row.feedback.comment }}</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="quality-quiet">Жалоб за период нет.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

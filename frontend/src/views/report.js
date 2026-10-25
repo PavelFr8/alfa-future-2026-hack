@@ -4,6 +4,7 @@
 
 import { h, safeUrl, toast } from '../dom.js';
 import { toMarkdown } from '../export.js';
+import { createFeedback } from '../feedback.js';
 import { count, formatDateTime, formatDay, inOutlets } from '../format.js';
 import { icon } from '../icons.js';
 import { showSource } from '../popover.js';
@@ -33,7 +34,7 @@ export function citeButton(number, source) {
   return button;
 }
 
-export function renderReport(result, { chain, getMessages }) {
+export function renderReport(result, { chain, getMessages, feedback = null }) {
   const sources = indexSources(result);
   return h('article', { class: 'report', 'aria-labelledby': 'report-title' },
     header(result, chain, getMessages),
@@ -42,6 +43,7 @@ export function renderReport(result, { chain, getMessages }) {
     highlights(result, sources),
     ...(result.expert_analysis ? [renderExpertAnalysis(result.expert_analysis, result.expert_sections)] : [
       findings(result, sources), actions(result, sources), events(result, sources)]),
+    createFeedback({ summaryId: result.id, saved: feedback }),
     sourceList(result),
     h('p', { class: 'report__disclaimer' },
       'Сводка подготовлена автоматически по открытым источникам и не является инвестиционной рекомендацией.'));

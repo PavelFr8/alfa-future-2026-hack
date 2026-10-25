@@ -263,7 +263,7 @@ Basic-аутентификацию API не принимает: через не�
 | `NEWS_TIMEZONE` | `Europe/Moscow` | по какому времени считаются дни |
 | `NEWS_RETENTION_DAYS` | `90` | сколько дней хранить статьи |
 | `ACCOUNTS_TOKEN_TTL_MINUTES` | `60` | срок токена из `/api/v1/auth/token/` |
-| `LOGIN_RATE`, `SUMMARY_RATE`, `QUESTION_RATE`, `STREAM_RATE`, `NEWS_SEARCH_RATE` | `10/min`, `30/hour`, `120/hour`, `300/hour`, `60/min` | лимиты на клиента |
+| `LOGIN_RATE`, `SUMMARY_RATE`, `QUESTION_RATE`, `STREAM_RATE`, `NEWS_SEARCH_RATE`, `FEEDBACK_RATE` | `10/min`, `30/hour`, `120/hour`, `300/hour`, `60/min`, `300/hour` | лимиты на клиента |
 
 `.env` исключён из Git и из контекста сборки Docker.
 

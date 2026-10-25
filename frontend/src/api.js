@@ -91,6 +91,7 @@ export const api = {
   summaries: () => json('/summaries/'),
   summary: (summaryId) => json(`/summaries/${id(summaryId)}/`),
   cancelRun: (runId) => json(`/runs/${id(runId)}/cancel/`, { method: 'POST' }),
+  rate: (summaryId, body) => json(`/summaries/${id(summaryId)}/feedback/`, { method: 'PUT', body }),
 
   // Потоки событий отдаются как есть: их читает run-stream.js.
   startSummary: (requestId, signal) =>

@@ -14,9 +14,10 @@ from apps.accounts.permissions import IsClient
 from ..application.answer_pipeline import message_payload
 from ..application.runs import RequestConflict, snapshot
 from ..container import get_runner
-from ..models import Run, Summary
+from ..models import Feedback, Message, Run, Summary
 from .serializers import (
     AskSerializer,
+    FeedbackSerializer,
     StartSummarySerializer,
     SummaryDetailSerializer,
     SummaryListItemSerializer,
@@ -117,6 +118,10 @@ class SummaryDetailView(RunView):
                 )
             ],
             "pending_run_id": pending.pk if pending else None,
+            "feedback": [
+                feedback_payload(feedback)
+                for feedback in summary.feedback.filter(user=request.user)
+            ],
         }
         return Response(SummaryDetailSerializer(data).data)
 
@@ -141,6 +146,48 @@ class MessageListView(RunView):
             form.validated_data["message"].strip(),
         )
         return self.respond(run)
+
+
+def feedback_payload(feedback: Feedback) -> dict:
+    return {
+        "message_id": str(feedback.message_id) if feedback.message_id else None,
+        "verdict": feedback.verdict,
+        "reasons": feedback.reasons,
+        "comment": feedback.comment,
+    }
+
+
+@method_decorator(never_cache, name="dispatch")
+class FeedbackView(APIView):
+    permission_classes = [IsAuthenticated, IsClient]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "feedback"
+
+    @extend_schema(request=FeedbackSerializer, responses={200: FeedbackSerializer})
+    def put(self, request, summary_id: str):
+        """Оценка сводки или ответа на вопрос. Повторная оценка заменяет прежнюю."""
+        summary = get_object_or_404(Summary.objects.filter(user=request.user), pk=summary_id)
+        if summary.result is None:
+            return Response({"detail": "Сводка ещё не готова."}, status=status.HTTP_409_CONFLICT)
+        form = FeedbackSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        data = form.validated_data
+        message = None
+        if data.get("message_id"):
+            answers = summary.messages.filter(author=Message.Author.ASSISTANT)
+            message = get_object_or_404(answers, pk=data["message_id"])
+        useful = data["verdict"] == Feedback.Verdict.USEFUL
+        feedback, _ = Feedback.objects.update_or_create(
+            user=request.user,
+            summary=summary,
+            message=message,
+            defaults={
+                "verdict": data["verdict"],
+                "reasons": [] if useful else list(dict.fromkeys(data.get("reasons", []))),
+                "comment": data.get("comment", "").strip(),
+            },
+        )
+        return Response(feedback_payload(feedback))
 
 
 class RunEventsView(RunView):

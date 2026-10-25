@@ -61,8 +61,9 @@ container.py           сборка; тесты подменяют её чере
 |---|---|
 | `POST /api/v1/summaries/` `{request_id}` | новая сводка. С `Accept: text/event-stream` — поток событий; с `application/json` — сразу 202 с `run_id` и `summary_id`, результат потом в `GET /summaries/{id}/` |
 | `GET /api/v1/summaries/` | история сводок клиента |
-| `GET /api/v1/summaries/{id}/` | сводка, итог её шагов (`run`) и диалог |
+| `GET /api/v1/summaries/{id}/` | сводка, итог её шагов (`run`), диалог и оценки клиента (`feedback`) |
 | `POST /api/v1/summaries/{id}/messages/` `{request_id, message}` | уточняющий вопрос; ответ — так же стримом или 202 |
+| `PUT /api/v1/summaries/{id}/feedback/` `{verdict, reasons, comment, message_id}` | оценка сводки или, с `message_id`, ответа на вопрос: `useful` или `not_useful` с причинами; повторная оценка заменяет прежнюю |
 | `GET /api/v1/runs/{run_id}/events/` | дочитать события после обрыва: заголовок `Last-Event-ID` |
 | `POST /api/v1/runs/{run_id}/cancel/` | остановить работу; агент заметит это перед следующим шагом |
 

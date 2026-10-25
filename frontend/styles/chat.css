@@ -265,3 +265,7 @@
 .message__section li + li { margin-top: 8px; }
 .message__section--bank { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; }
 .message__section--bank h3 { color: var(--accent); }
+.feedback--answer { margin-top: 2px; gap: 8px; }
+.feedback--answer .feedback__row { gap: 2px; }
+.feedback--answer .feedback__status { margin-left: 6px; font-size: 12px; }
+.feedback--answer .feedback__panel { padding: 12px; }

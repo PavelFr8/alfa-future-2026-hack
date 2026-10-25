@@ -2,6 +2,7 @@ from django.urls import path
 
 from .api.bank_materials import BankMaterialView
 from .api.views import (
+    FeedbackView,
     MessageListView,
     RunCancelView,
     RunEventsView,
@@ -17,6 +18,11 @@ urlpatterns = [
         "summaries/<str:summary_id>/messages/",
         MessageListView.as_view(),
         name="summary-messages",
+    ),
+    path(
+        "summaries/<str:summary_id>/feedback/",
+        FeedbackView.as_view(),
+        name="summary-feedback",
     ),
     path("runs/<str:run_id>/events/", RunEventsView.as_view(), name="run-events"),
     path("runs/<str:run_id>/cancel/", RunCancelView.as_view(), name="run-cancel"),

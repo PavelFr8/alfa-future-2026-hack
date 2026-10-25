@@ -130,6 +130,7 @@ REST_FRAMEWORK = {
         "questions": os.environ.get("QUESTION_RATE", "120/hour"),
         # Переподключения к стриму редки; лимит не даёт открыть сотни потоков разом.
         "streams": os.environ.get("STREAM_RATE", "300/hour"),
+        "feedback": os.environ.get("FEEDBACK_RATE", "300/hour"),
     },
 }
 

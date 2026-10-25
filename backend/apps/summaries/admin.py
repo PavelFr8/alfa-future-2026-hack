@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Message, Run, RunEvent, Summary
+from .models import Feedback, Message, Run, RunEvent, Summary
 
 
 class MessageInline(admin.TabularInline):
@@ -23,6 +23,14 @@ class RunEventInline(admin.TabularInline):
     extra = 0
     fields = ["seq", "kind", "data", "created_at"]
     readonly_fields = fields
+
+
+@admin.register(Feedback)
+class FeedbackAdmin(admin.ModelAdmin):
+    list_display = ["summary", "message", "verdict", "reasons", "comment", "user", "updated_at"]
+    list_filter = ["verdict"]
+    search_fields = ["summary__pk", "user__username", "comment"]
+    readonly_fields = [field.name for field in Feedback._meta.fields]
 
 
 @admin.register(Run)

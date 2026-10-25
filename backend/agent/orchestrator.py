@@ -1,7 +1,7 @@
 """Bounded LangGraph workflow with independently validated role outputs.
 
-The graph owns routing and its single review retry. Nodes only update run-local
-state; no checkpoint stores company data or model credentials externally.
+Each rejected event gets one semantic repair. A second rejection is terminal.
+Nodes update run-local state; company data is not shared through checkpoints.
 """
 
 import hashlib
@@ -20,6 +20,7 @@ from langgraph.graph import END, START, StateGraph
 from agent.completion import analysis_completion
 from agent.evidence import bind_source_quote, validate_recommendation_evidence
 from agent.expert_workflow import ExpertWorkflow, card_hash, compact_card, review_card
+from agent.failures import record_stage_failure
 from agent.grounding import (
     CHECK_DIMENSIONS,
     observation_catalog,
@@ -99,6 +100,7 @@ class RunState(TypedDict, total=False):
     grounding_errors: list[str]
     expert_cards: list[dict]
     strategy_cards: list[dict]
+    excluded_events: list[dict]
     expert_card_hashes: dict
 
 
@@ -289,9 +291,12 @@ class Orchestrator(ExpertWorkflow):
             if callback:
                 callback({**metadata, "status": "warning"})
             raise
-        except Exception:
+        except Exception as error:
             if callback:
                 callback({**metadata, "status": "warning"})
+            if not isinstance(error, AgentError):
+                detail = record_stage_failure(trace, role, error, card_ids)
+                raise IncompleteAnalysis(detail, list(trace)) from None
             raise
         else:
             if callback:
@@ -592,7 +597,13 @@ class Orchestrator(ExpertWorkflow):
             ):
                 latest = update
             return latest["report"]
-        except IncompleteAnalysis as error:
+        except Exception as error:
+            if not isinstance(error, IncompleteAnalysis):
+                if isinstance(error, AgentError) or not self.partial_on_model_error:
+                    raise
+                trace = list(latest.get("trace", []))
+                detail = record_stage_failure(trace, "workflow", error)
+                error = IncompleteAnalysis(detail, trace)
             if not self.partial_on_model_error or "company" not in latest:
                 raise
             # Editorial failure must not discard previously approved business conclusions.
@@ -843,9 +854,10 @@ class Orchestrator(ExpertWorkflow):
             if check["id"] in locked_ids
         ]
         findings = [item for item in all_findings if item["id"] not in locked_ids]
+        batched = self.expert_pipeline and len(findings) > 3
         if (not findings and not facts) or (self.expert_pipeline and locked_ids and not findings):
             result = {"approved_fact_ids": [], "assessments": [], "issues": []}
-        elif self.expert_pipeline and len(findings) > 3:
+        elif batched:
             from agent.review_batches import review_batches
 
             result = review_batches(self, state, findings, locked_ids, trace)
@@ -880,7 +892,7 @@ class Orchestrator(ExpertWorkflow):
                     "Ревью не содержит отдельной проверки каждого вывода.", trace
                 )
             trace[-1]["assessments"] = assessments
-        if self.expert_pipeline:
+        if self.expert_pipeline and not batched:
             # A concrete error about a card cannot coexist with its approval.
             for issue in result["issues"]:
                 targets = set(re.findall(r"\bI[1-9][0-9]{0,2}\b", issue))
@@ -909,7 +921,9 @@ class Orchestrator(ExpertWorkflow):
                 entry["recovered"] = True
         issues = list(result["issues"]) + state.get("grounding_errors", [])
         missing = uncovered_news_facts(
-            facts, [finding for finding in all_findings if finding["id"] in approved]
+            facts,
+            [finding for finding in all_findings if finding["id"] in approved],
+            state["sources"],
         )
         if missing:
             issues.append(
@@ -1056,7 +1070,7 @@ class Orchestrator(ExpertWorkflow):
                 )
             return {
                 "retry": True,
-                "attempt": 1,
+                "attempt": state["attempt"] + 1,
                 "review": review,
                 "facts": [
                     item for item in state["facts"] if item["id"] in review["approved_fact_ids"]
@@ -1105,6 +1119,22 @@ class Orchestrator(ExpertWorkflow):
         limitations = state["limitations"] + review["issues"]
         if rejected:
             limitations.append("Часть выводов отклонена при проверке.")
+        excluded = []
+        if self.expert_pipeline and state["attempt"] == 1:
+            from agent.event_outcomes import excluded_after_second_review
+
+            excluded = excluded_after_second_review(state, findings, review, trace)
+            if excluded:
+                review["issues"] = [
+                    issue
+                    for issue in review["issues"]
+                    if not issue.startswith("Добавь отдельную интерпретацию пропущенных новостей:")
+                ]
+                limitations = [
+                    issue
+                    for issue in limitations
+                    if not issue.startswith("Добавь отдельную интерпретацию пропущенных новостей:")
+                ]
         return {
             "retry": False,
             "analysis_approved": True,
@@ -1114,6 +1144,7 @@ class Orchestrator(ExpertWorkflow):
             "findings": findings,
             "recommendations": items,
             "limitations": limitations,
+            "excluded_events": excluded,
         }
 
     def _publication_step(self, role, schema, payload, trace):
@@ -1180,7 +1211,12 @@ class Orchestrator(ExpertWorkflow):
                     f"{len(discarded)}. Остальные прошли обычную проверку."
                 )
         if self.grounded:
-            missing = uncovered_news_facts(state["facts"], state["findings"])
+            missing = uncovered_news_facts(state["facts"], state["findings"], state["sources"])
+            if self.expert_pipeline:
+                from agent.event_outcomes import excluded_fact_ids
+
+                excluded = excluded_fact_ids(state)
+                missing = [fid for fid in missing if fid not in excluded]
             if missing:
                 limitations.append("Нет одобренной интерпретации событий: " + ", ".join(missing))
             extracted_sources = {
@@ -1214,6 +1250,7 @@ class Orchestrator(ExpertWorkflow):
             **(
                 {
                     "analysis_mode": "expert_cards",
+                    "excluded_events": deepcopy(state.get("excluded_events", [])),
                     "expert_cards": deepcopy(state.get("expert_cards", state["findings"])),
                     "strategy_cards": deepcopy(state.get("strategy_cards", [])),
                     "expert_card_hashes": dict(

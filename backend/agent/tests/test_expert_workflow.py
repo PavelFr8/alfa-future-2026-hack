@@ -156,6 +156,29 @@ def test_targeted_repair_does_not_call_expert_again_for_approved_card():
     assert len(llm.calls) == 1
     assert llm.calls[0][1]["event_id"] == "I2"
     assert [fact["id"] for fact in llm.calls[0][1]["facts"]] == ["F2"]
+    assert llm.calls[0][1]["approved_expert_cards"][0]["id"] == "I1"
+    assert [fact["id"] for fact in llm.calls[0][1]["context_facts"]] == ["F1"]
+
+
+def test_first_event_draft_sees_other_verified_facts_for_temporal_consistency():
+    from agent.tests.test_orchestrator import SOURCE
+
+    fact2 = {**deepcopy(RESEARCH["facts"][0]), "id": "F2"}
+    fact2["evidence"] = [{"source_id": "a2", "quote": SOURCE["title"]}]
+    llm = FakeLLM([CARD, {**CARD, "id": "I2", "fact_ids": ["F2"]}])
+    state = {
+        "company": COMPANY,
+        "trace": [],
+        "attempt": 0,
+        "findings": [],
+        "as_of": "2026-10-25T00:00:00+00:00",
+        "facts": RESEARCH["facts"] + [fact2],
+        "sources": [SOURCE, {**SOURCE, "source_id": "a2", "cluster_id": "c2"}],
+    }
+    Orchestrator(llm, Tools(), expert_pipeline=True)._expert_analyst(state)
+    assert [f["id"] for f in llm.calls[0][1]["facts"]] == ["F1"]
+    assert [f["id"] for f in llm.calls[0][1]["context_facts"]] == ["F2"]
+    assert llm.calls[0][1]["as_of"] == state["as_of"]
 
 
 def test_strategist_cannot_cite_an_unapproved_expert():

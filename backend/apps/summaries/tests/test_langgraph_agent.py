@@ -245,7 +245,8 @@ def test_unexpected_failure_of_a_stage_does_not_leave_it_running(gateway, sample
 
     assert progress.final()["facts"]["status"] == "warning"
     assert summary["generator"] == "draft"
-    assert "Этап графа facts не удался: шлюз ответил не по протоколу" in caplog.text
+    assert "Этап графа facts не удался: Этап не завершён из-за внутренней ошибки." in caplog.text
+    assert "шлюз ответил не по протоколу" not in caplog.text
 
 
 def test_service_always_uses_verified_expert_agent(monkeypatch):

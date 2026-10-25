@@ -4,6 +4,15 @@ const STAGES = {
   strategy_reviewer: 'ревью стратегии',
 };
 
+export function uncoveredNewsFacts(report) {
+  const events = new Map(report.sources.map(s => [s.source_id, s.cluster_id || s.source_id]));
+  const eventId = evidence => events.get(evidence.source_id) || evidence.source_id;
+  const covered = new Set([...report.expert_cards, ...report.strategy_cards].flatMap(c => c.fact_ids));
+  const coveredEvents = new Set(report.facts.filter(f => covered.has(f.id)).flatMap(f => f.evidence.map(eventId)));
+  const excluded = new Set((report.excluded_events || []).filter(e => e.attempts === 2).flatMap(e => e.fact_ids));
+  return report.facts.filter(f => !excluded.has(f.id) && !covered.has(f.id) && !f.evidence.some(e => coveredEvents.has(eventId(e))));
+}
+
 export function partialAnalysisMessage(report) {
   const coverage = report.coverage;
   if (!coverage) return 'Анализ готов частично. Показаны только проверенные выводы.';

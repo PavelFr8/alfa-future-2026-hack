@@ -1,8 +1,15 @@
 // Verified text is presented directly: no summarisation or rewriting at render time.
-import { partialAnalysisMessage } from '../expert-status.js';
+import { partialAnalysisMessage, uncoveredNewsFacts } from '../expert-status.js';
 import { h, safeUrl } from '../dom.js';
 
 const LABELS = { risk: 'Риск для компании', opportunity: 'Возможность для компании', neutral: 'Контекст для компании' };
+
+function jumpTo(id) {
+  return event => {
+    event.preventDefault();
+    document.getElementById(id)?.scrollIntoView({ block: 'start' });
+  };
+}
 
 function sourceLink(source, label) {
   const documentUrl = source?.source_type === 'bank_analytics' && source?.provenance?.original_file
@@ -57,40 +64,56 @@ function opinion(card, report, sections, sources, strategy) {
       h('h4', {}, 'Что аналитика Альфа-Банка означает для вашей компании'),
       h('p', {}, draft.bank_view),
       h('p', { class: 'expert-bank-application__scope' }, 'Применение материалов банка к компании подготовлено ИИ-аналитиком.'),
-      h('a', { href: '#alfa-bank-analysis' }, 'Аналитика Альфа-Банка ↑')) : null,
+      h('a', { href: '#alfa-bank-analysis', onClick: jumpTo('alfa-bank-analysis') }, 'Аналитика Альфа-Банка ↑')) : null,
     block?.table ? h('details', { class: 'expert-detail' }, h('summary', {}, 'На каких данных компании основан вывод'),
       h('table', {}, h('thead', {}, h('tr', {}, ...block.table.headers.map(t => h('th', {}, t)))),
         h('tbody', {}, ...block.table.rows.map(row => h('tr', {}, ...row.map(t => h('td', {}, t))))))) : null,
     h('div', { class: 'expert-opinion__sources' }, ...(block?.items || []).map(item => {
       const url = /^#expert-I[0-9]+$/.test(item.url || '') ? item.url : safeUrl(item.url);
-      return url ? h('a', { href: url, ...(url.startsWith('#') ? {} : { target: '_blank', rel: 'noopener noreferrer' }) }, item.text) : h('span', {}, item.text);
+      return url ? h('a', { href: url, ...(url.startsWith('#') ? { onClick: jumpTo(url.slice(1)) } : { target: '_blank', rel: 'noopener noreferrer' }) }, item.text) : h('span', {}, item.text);
     })));
 }
 
 export function renderExpertAnalysis(report, sections = []) {
   const sources = new Map([...report.sources, ...report.bank_sources].map(s => [s.source_id, s]));
   const cards = [...report.expert_cards, ...report.strategy_cards];
-  const covered = new Set(cards.flatMap(c => c.fact_ids));
-  const coveredSources = new Set(report.facts.filter(f => covered.has(f.id)).flatMap(f => f.evidence.map(e => e.source_id)));
-  const uncovered = report.facts.filter(f => !covered.has(f.id) && !f.evidence.some(e => coveredSources.has(e.source_id)));
+  const uncovered = uncoveredNewsFacts(report);
+  const excluded = (report.excluded_events || []).filter(e => e.attempts === 2);
   return h('section', { class: 'expert-report' },
     report.status === 'partial' ? h('div', { class: 'notice notice--warning', role: 'status' },
       h('p', {}, partialAnalysisMessage(report)),
       h('a', { href: '#/new' }, 'Повторить анализ')) : null,
     report.coverage ? h('p', { class: 'expert-coverage' },
       `Передано в разбор: ${report.coverage.selected_publications} публикаций. Подтверждено: ${report.coverage.verified_facts} фактов из ${report.coverage.supporting_publications} публикаций. Персональных разборов: ${report.coverage.personal_opinions}; стратегических выводов: ${report.coverage.strategic_insights}.`) : null,
-    bankAnalysis(report, cards, sources),
-    h('div', { class: 'expert-section-title' }, h('h2', {}, 'Персональные выводы по новостям'),
+    h('section', { class: 'expert-primary', 'aria-labelledby': 'expert-primary-title' },
+      h('header', { class: 'expert-primary__header' },
+        h('p', { class: 'expert-eyebrow' }, 'Главное для вашего бизнеса'),
+        h('h2', { id: 'expert-primary-title' }, 'Основной отчёт'),
+        h('p', {}, 'Начните здесь: ключевые выводы и решения для вашей компании.'),
+        h('a', { class: 'expert-primary__jump', href: '#expert-personal-title', onClick: jumpTo('expert-personal-title') }, 'К персональным разборам новостей ↓')),
+      h('div', { class: 'expert-primary__figures', 'aria-label': 'Проверенные результаты анализа' },
+        ...[
+          [report.facts.length, 'подтверждённых фактов'],
+          [report.expert_cards.length, 'персональных разборов'],
+          [report.strategy_cards.length, 'стратегических выводов'],
+        ].map(([value, label]) => h('div', {}, h('strong', {}, String(value)), h('span', {}, label)))),
+      h('div', { class: 'expert-section-title' }, h('h3', {}, 'Инсайты и возможности для компании'),
+        h('p', {}, 'Приоритеты и следующие шаги на основе проверенных новостей и профиля бизнеса.')),
+      ...report.strategy_cards.map(c => opinion(c, report, sections, sources, true)),
+      !report.strategy_cards.length ? h('p', {}, 'Подтверждённых стратегических выводов пока нет. Проверенные персональные разборы приведены ниже.') : null,
+      bankAnalysis(report, cards, sources)),
+    h('div', { class: 'expert-section-title', id: 'expert-personal-title' }, h('h2', {}, 'Персональные выводы по новостям'),
       h('p', {}, 'Что событие меняет именно для вашей компании и какой шаг стоит сделать.')),
     ...report.expert_cards.map(c => opinion(c, report, sections, sources, false)),
     uncovered.length ? h('details', { class: 'expert-detail expert-uncovered' },
       h('summary', {}, 'Новости без подтверждённого персонального вывода'),
       h('p', {}, 'Интерпретации этих фактов не прошли проверку. Неподтверждённые рекомендации не показаны.'),
       ...uncovered.map(f => h('p', {}, f.statement))) : null,
-    h('div', { class: 'expert-section-title' }, h('h2', {}, 'Инсайты и возможности для компании'),
-      h('p', {}, 'Отдельный стратег сопоставил проверенные новости и профиль бизнеса.')),
-    ...report.strategy_cards.map(c => opinion(c, report, sections, sources, true)),
-    !report.strategy_cards.length ? h('p', {}, 'Подтверждённых стратегических выводов пока нет.') : null,
+    excluded.length ? h('details', { class: 'expert-detail expert-excluded' },
+      h('summary', {}, `Исключены после повторной проверки: ${excluded.length}`),
+      h('p', {}, 'Эти новости получили одну попытку доработки. После второго отказа они исключены из рекомендаций.'),
+      ...excluded.map(event => h('div', {}, h('h3', {}, event.title),
+        ...(event.reasons || []).map(reason => h('p', {}, reason))))) : null,
     h('details', { class: 'expert-detail' }, h('summary', {}, 'Основания и ограничения анализа'),
       ...sections.filter(s => s.id === 'limitations').flatMap(s => [...s.paragraphs, ...s.items]).map(p => h('p', {}, p.text))));
 }

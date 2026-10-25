@@ -1,4 +1,6 @@
 from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -40,6 +42,7 @@ class EventStreamRenderer(BaseRenderer):
         return encode(0, "error", payload).encode()
 
 
+@method_decorator(never_cache, name="dispatch")
 class RunView(APIView):
     """Общее для ручек, которые запускают работу агента и отдают её ход."""
 

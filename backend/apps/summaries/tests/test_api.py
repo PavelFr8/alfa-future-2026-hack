@@ -281,3 +281,33 @@ def test_two_accounts_of_same_company_have_separate_chats(
             ).status_code
             == 404
         )
+
+
+def test_switching_cookie_session_does_not_reuse_previous_accounts_chat(django_user_model):
+    client = APIClient()
+    users, summaries = [], []
+    for name in ("session-first", "session-second"):
+        user = django_user_model.objects.create_user(
+            username=name, password="session-test-password"
+        )
+        ClientAccount.objects.create(
+            user=user, company_id="U_1", company_title="Same", role=Role.CFO
+        )
+        summary = Summary.objects.create(user=user, company_id="U_1", role="cfo")
+        Message.objects.create(summary=summary, author="user", text=f"private-{name}")
+        users.append(user)
+        summaries.append(summary)
+    for index in (0, 1, 0):
+        response = client.post(
+            "/api/v1/auth/login/",
+            {"username": users[index].username, "password": "session-test-password"},
+            format="json",
+        )
+        assert response.status_code == 200
+        history = client.get("/api/v1/summaries/")
+        assert [s["id"] for s in history.json()] == [summaries[index].pk]
+        assert "no-store" in history["Cache-Control"]
+        own = client.get(f"/api/v1/summaries/{summaries[index].pk}/")
+        assert [m["text"] for m in own.json()["messages"]] == [f"private-{users[index].username}"]
+        assert "no-store" in own["Cache-Control"]
+        assert client.get(f"/api/v1/summaries/{summaries[1 - index].pk}/").status_code == 404

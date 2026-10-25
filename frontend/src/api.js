@@ -28,6 +28,7 @@ export async function send(path, { method = 'GET', body, accept = 'application/j
       method,
       signal,
       credentials: 'same-origin',
+      cache: 'no-store',
       headers: {
         Accept: accept,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),

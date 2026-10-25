@@ -439,11 +439,12 @@ def grounding_integrity(report):
     return errors
 
 
-def uncovered_news_facts(facts, findings):
-    """Coverage is by publication, not by every detail extracted from one story."""
+def uncovered_news_facts(facts, findings, sources=()):
+    """Coverage follows event packets, including separate publications of one event."""
+    events = {s["source_id"]: s.get("cluster_id") or s["source_id"] for s in sources}
     cited = {fid for finding in findings for fid in finding["fact_ids"]}
     covered = {
-        evidence["source_id"]
+        events.get(evidence["source_id"], evidence["source_id"])
         for fact in facts
         if fact["id"] in cited
         for evidence in fact.get("evidence", [])
@@ -452,5 +453,8 @@ def uncovered_news_facts(facts, findings):
         fact["id"]
         for fact in facts
         if fact["id"] not in cited
-        and not any(evidence["source_id"] in covered for evidence in fact.get("evidence", []))
+        and not any(
+            events.get(evidence["source_id"], evidence["source_id"]) in covered
+            for evidence in fact.get("evidence", [])
+        )
     ]

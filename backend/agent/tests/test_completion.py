@@ -74,3 +74,45 @@ def test_recovered_batch_failure_does_not_mark_finished_report_partial():
         {"role": "reasoned_reviewer", "error": "incomplete_completion", "recovered": True}
     ]
     assert analysis_completion(item)["status"] == "completed"
+
+
+def test_verified_details_from_same_event_do_not_require_duplicate_opinions():
+    item = report()
+    item["sources"] = [
+        {"source_id": "a", "cluster_id": "event-1"},
+        {"source_id": "b", "cluster_id": "event-1"},
+    ]
+    item["facts"].append({"id": "F2", "evidence": [{"source_id": "b"}]})
+    result = analysis_completion(item)
+    assert result["status"] == "completed"
+    assert result["coverage"]["uninterpreted_fact_ids"] == []
+
+
+def test_equal_titles_do_not_merge_independent_events():
+    item = report()
+    item["sources"] = [
+        {"source_id": "a", "title": "News", "cluster_id": "event-1"},
+        {"source_id": "b", "title": "News", "cluster_id": "event-2"},
+    ]
+    item["facts"].append({"id": "F2", "evidence": [{"source_id": "b"}]})
+    assert analysis_completion(item)["coverage"]["uninterpreted_fact_ids"] == ["F2"]
+
+
+def test_excluded_after_two_attempts_is_not_an_unfinished_analysis():
+    item = report()
+    item["facts"].append({"id": "F2", "evidence": [{"source_id": "b"}]})
+    item["excluded_events"] = [{"id": "I2", "fact_ids": ["F2"], "attempts": 2}]
+    result = analysis_completion(item)
+    assert result["status"] == "completed"
+    assert result["coverage"]["uninterpreted_fact_ids"] == []
+    assert result["coverage"]["excluded_fact_ids"] == ["F2"]
+    assert result["coverage"]["interpreted_facts"] == 1
+    assert result["coverage"]["verified_facts"] == 2
+
+
+def test_first_rejection_cannot_be_relabelled_as_terminal_exclusion():
+    item = report()
+    item["facts"].append({"id": "F2", "evidence": [{"source_id": "b"}]})
+    item["excluded_events"] = [{"id": "I2", "fact_ids": ["F2"], "attempts": 1}]
+    assert analysis_completion(item)["status"] == "partial"
+    assert analysis_completion(item)["coverage"]["uninterpreted_fact_ids"] == ["F2"]

@@ -167,6 +167,7 @@ def main():
                         for key in ("evidence", "inference", "decision", "scope", "distinct")
                     }
                     state.update(
+                        strategy_attempt=1,
                         approved_strategy_cards=[
                             card
                             for card in snapshot["strategy_cards"]

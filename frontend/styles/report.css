@@ -781,6 +781,21 @@ a.source__title:hover {
 .expert-report .event { margin-block: 16px; overflow-wrap: anywhere; }
 
 .expert-report { display: grid; gap: 20px; min-width: 0; }
+.expert-primary { display: grid; gap: 22px; min-width: 0; padding: clamp(18px, 4vw, 32px); border: 2px solid var(--accent); border-top-width: 6px; border-radius: 24px; background: linear-gradient(145deg, var(--accent-soft), var(--surface) 55%); box-shadow: 0 12px 36px #ef312412; animation: expert-reveal .45s ease-out both; }
+.expert-primary__header h2 { margin: 8px 0 12px; font-size: clamp(26px, 4vw, 36px); line-height: 1.15; letter-spacing: -.025em; }
+.expert-primary__header > p:last-of-type { color: var(--text-secondary); font-size: 15px; line-height: 1.65; margin: 0 0 14px; }
+.expert-primary__jump { font-size: 13px; line-height: 1.5; }
+.expert-primary__figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.expert-primary__figures > div { display: grid; align-content: start; gap: 8px; border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: var(--surface); }
+.expert-primary__figures strong { font-size: clamp(26px, 4vw, 38px); line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.expert-primary__figures span { font-size: 12px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+.expert-primary .expert-section-title { margin-top: 0; }
+.expert-primary .expert-section-title h3 { font-size: 21px; line-height: 1.3; margin: 0 0 7px; }
+#expert-personal-title { scroll-margin-top: 90px; }
+@keyframes expert-reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .expert-primary { animation: none; } }
+@media (max-width: 600px) { .expert-primary__figures { grid-template-columns: 1fr; } .expert-primary__figures > div { grid-template-columns: 48px 1fr; align-items: center; padding: 12px; } }
+@media print { .expert-primary { animation: none; box-shadow: none; background: none; padding: 18px; } .expert-primary__jump { display: none; } }
 .expert-bank { border: 2px solid var(--accent); border-radius: 20px; padding: 24px; background: var(--surface); box-shadow: 0 6px 24px #ef31240a; }
 .expert-bank__heading { display: flex; gap: 14px; align-items: center; }
 .expert-bank__heading h2 { font-size: 23px; line-height: 1.2; margin: 3px 0; }

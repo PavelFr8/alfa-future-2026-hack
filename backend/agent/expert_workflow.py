@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import datetime
 
 from agent.evidence import validate_recommendation_evidence
+from agent.failures import record_stage_failure
 from agent.grounding import (
     CHECK_DIMENSIONS,
     grounding_integrity,
@@ -86,6 +87,7 @@ def recommendation(draft):
 
 class ExpertWorkflow:
     def _expert_analyst(self, state):
+        from agent.llm import AgentError
         from agent.orchestrator import IncompleteAnalysis, model_company
 
         trace = list(state["trace"])
@@ -103,6 +105,7 @@ class ExpertWorkflow:
                 actions.append(recommendation(draft))
                 continue
             payload = {
+                "as_of": state.get("as_of"),
                 "company": model_company(state["company"]),
                 "observations": catalog,
                 "bank_sources": state.get("bank_sources", []),
@@ -122,8 +125,18 @@ class ExpertWorkflow:
                 ],
                 "event_id": identifier,
                 "capabilities": state["company"].get("analysis_capabilities", {}),
+                "context_facts": [
+                    fact
+                    for fact in state["facts"]
+                    if fact["id"] not in {item["id"] for item in packet["facts"]}
+                ],
             }
             if state["attempt"]:
+                # The repair must see what it was compared against. These facts are
+                # context only: the response schema still permits this event's IDs only.
+                payload["approved_expert_cards"] = [
+                    compact_card(item) for item in old.values() if item["id"] in approved
+                ]
                 assessments = state.get("review", {}).get("assessments", [])
                 payload["review"] = [row for row in assessments if row["id"] == identifier]
                 payload["previous_draft"] = next(
@@ -142,6 +155,14 @@ class ExpertWorkflow:
                     raise
                 trace[:] = error.trace
                 errors.append(f"{identifier}: {error}")
+                continue
+            except AgentError:
+                raise
+            except Exception as error:
+                if not self.partial_on_model_error:
+                    raise
+                detail = record_stage_failure(trace, "news_expert", error, [identifier])
+                errors.append(f"{identifier}: {detail}")
                 continue
             if state["attempt"]:
                 checks = next(
@@ -182,6 +203,9 @@ class ExpertWorkflow:
         trace = list(state["trace"])
         catalog = observation_catalog(state["company"])
         by_id = {item["id"]: item for item in experts}
+        from agent.event_outcomes import excluded_fact_ids
+
+        excluded = excluded_fact_ids(state)
         accepted = {card["id"]: deepcopy(card) for card in state.get("approved_strategy_cards", [])}
         if accepted:
             seed_errors = grounding_integrity(
@@ -206,7 +230,7 @@ class ExpertWorkflow:
         feedback = list(state.get("strategy_feedback", []))
         previous = deepcopy(state.get("strategy_previous_draft", []))
         pending_checks = deepcopy(state.get("strategy_pending_checks", {}))
-        for _attempt in range(2):
+        for _attempt in range(state.get("strategy_attempt", 0), 2):
             if not experts:
                 break
             payload = {
@@ -214,7 +238,7 @@ class ExpertWorkflow:
                 "observations": catalog,
                 "bank_sources": state.get("bank_sources", []),
                 "expert_cards": [compact_card(card) for card in experts],
-                "facts": state["facts"],
+                "facts": [fact for fact in state["facts"] if fact["id"] not in excluded],
                 "capabilities": state["company"].get("analysis_capabilities", {}),
                 "approved_strategy_cards": [compact_card(card) for card in accepted.values()],
                 "review": feedback,
@@ -232,10 +256,14 @@ class ExpertWorkflow:
                 break
             try:
                 drafts = self._step("strategist", StrategicAnalysis, payload, trace)["findings"]
+                if _attempt:
+                    for entry in trace:
+                        if entry.get("role") == "strategist" and entry.get("error"):
+                            entry["recovered"] = True
             except IncompleteAnalysis as error:
                 trace[:] = error.trace
                 feedback = [str(error)]
-                break
+                continue
             candidates, errors = [], []
             for draft in drafts:
                 if _attempt or pending_checks:
@@ -293,7 +321,12 @@ class ExpertWorkflow:
             except IncompleteAnalysis as error:
                 trace[:] = error.trace
                 feedback = [str(error)]
-                break
+                previous = drafts
+                continue
+            if _attempt:
+                for entry in trace:
+                    if entry.get("role") == "strategy_reviewer" and entry.get("error"):
+                        entry["recovered"] = True
             for issue in review["issues"]:
                 targets = set(re.findall(r"\bI[1-9][0-9]{0,2}\b", issue))
                 for check in review["assessments"]:

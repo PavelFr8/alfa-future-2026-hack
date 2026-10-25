@@ -27,12 +27,12 @@
 
 | Что | Адрес | Вход |
 |---|---|---|
-| Лендинг и сценарий в банке | https://<домен>/ | «Посмотреть проект» → приложение или сайт банка → «Анализ бизнеса» |
-| Модуль из интернет-банка | https://<домен>/sso/demo-bank/ | без пароля: выберите компанию |
-| Модуль по паролю | https://<домен>/app/ | демо-клиенты из «Показа», пароль `alfa-demo-2026` |
-| Кабинет сотрудника банка | https://bank.<домен>/admin/ | `jury` / `jury-dyw7-etr5-kepj` |
+| Лендинг и сценарий в банке | https://alfa-hack.suchacoolguys.ru/ | «Посмотреть проект» → приложение или сайт банка → «Анализ бизнеса» |
+| Модуль из интернет-банка | https://alfa-hack.suchacoolguys.ru/sso/demo-bank/ | без пароля: выберите компанию |
+| Модуль по паролю | https://alfa-hack.suchacoolguys.ru/app/ | демо-клиенты из «Показа», пароль `alfa-demo-2026` |
+| Кабинет сотрудника банка | https://bank-alfa-hack.suchacoolguys.ru/admin/ | `jury` / `jury-dyw7-etr5-kepj` |
 
-Начните со страницы **«Проверка по кейсу»** в кабинете (https://bank.<домен>/admin/case/). На ней
+Начните со страницы **«Проверка по кейсу»** в кабинете (https://bank-alfa-hack.suchacoolguys.ru/admin/case/). На ней
 12 критериев кейса, у каждого — где он виден и прямые ссылки. Там же готовые сводки.
 
 Маршрут на 10 минут:
@@ -421,6 +421,10 @@ Basic-аутентификацию API не принимает: через не�
    DOMAIN=<домен> LLM_API_KEY=<ключ> DEMO_CLIENT_PASSWORD=alfa-demo-2026 \
      JURY_PASSWORD=jury-dyw7-etr5-kepj deploy/make-env.sh
    ```
+   Кабинет на другом имени — добавьте `STAFF_DOMAIN=<имя>`; на стенде это
+   `bank-alfa-hack.suchacoolguys.ru`. Основной шлюз LLM на Railway с российских серверов
+   недоступен: проверьте `curl -I https://changellenge.up.railway.app` и при ошибке впишите
+   в `.env` `LLM_BASE_URL=https://api.alfahack-gateway26.ru/v1` — ключ тот же.
 6. Запуск: `docker compose -f docker-compose.yml -f docker-compose.public.yml up --build -d --wait`.
 7. Подготовка к проверке. Worker прогревает темы новостей 15–20 минут. Потом в кабинете
    «Клиенты» → отметить демо-клиентов → «Подготовить свежую сводку»: около 10 минут

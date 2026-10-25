@@ -1,0 +1,50 @@
+{% extends "admin/index.html" %}
+{% load cabinet %}
+
+{% block coltype %}colM{% endblock %}
+
+{% block content %}
+{% cabinet_overview as overview %}
+<div class="cabinet-home">
+  <p class="cabinet-lead">Сводки клиентов, качество ИИ-агента и вход в модуль — в одном месте.</p>
+
+  <nav class="cabinet-tiles" aria-label="Главное">
+    <a class="cabinet-tile cabinet-tile--accent" href="{% url 'jury:case' %}">
+      <span class="cabinet-tile__label">Для жюри</span>
+      <span class="cabinet-tile__title">Проверка по кейсу</span>
+      <span class="cabinet-tile__text">12 критериев: где виден каждый, и готовые сводки</span>
+    </a>
+    <a class="cabinet-tile" href="{% url 'quality:dashboard' %}">
+      <span class="cabinet-tile__label">Качество</span>
+      <span class="cabinet-tile__title">Мониторинг</span>
+      <span class="cabinet-tile__text">Метрики контента, персонализации и агента, оценки клиентов и экспертов</span>
+    </a>
+    <a class="cabinet-tile" href="{% url 'admin:accounts_clientaccount_changelist' %}">
+      <span class="cabinet-tile__label">Клиенты</span>
+      <span class="cabinet-tile__title">Завести и открыть</span>
+      <span class="cabinet-tile__text">Клиент для любой компании из данных — и модуль его глазами</span>
+    </a>
+    <a class="cabinet-tile" href="{{ overview.demo_bank_url }}" target="_blank" rel="noopener">
+      <span class="cabinet-tile__label">Интернет-банк</span>
+      <span class="cabinet-tile__title">Демо-банк ↗</span>
+      <span class="cabinet-tile__text">Вход в модуль без пароля по подписанной ссылке банка</span>
+    </a>
+  </nav>
+
+  <dl class="cabinet-stats">
+    <div><dt>Готовых сводок</dt><dd>{{ overview.summaries }}</dd></div>
+    <div><dt>Клиентов</dt><dd>{{ overview.clients }}</dd></div>
+    <div><dt>Оценок клиентов</dt><dd>{{ overview.feedback }}</dd></div>
+    <div><dt>Экспертных проверок</dt><dd>{{ overview.expert_reviews }}</dd></div>
+    <div><dt>Входов из банка</dt><dd>{{ overview.bank_logins }}</dd></div>
+  </dl>
+</div>
+
+<h2 class="cabinet-section">Разделы</h2>
+<div id="content-main" class="app-list">
+  {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+</div>
+{% endblock %}
+
+{# Недавние действия админки здесь только мешают. #}
+{% block sidebar %}{% endblock %}

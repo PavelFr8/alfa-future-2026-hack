@@ -19,7 +19,8 @@ MAX_PREPARED = 6
 
 @admin.register(ClientAccount)
 class ClientAccountAdmin(admin.ModelAdmin):
-    list_display = ["user", "company_title", "company_link", "role", "is_demo"]
+    list_display = ["username", "company_title", "company_link", "role", "is_demo"]
+    list_select_related = ["user"]
     list_filter = ["role", "is_demo"]
     search_fields = ["user__username", "company_title", "company_id"]
     actions = ["prepare_summaries"]
@@ -32,9 +33,17 @@ class ClientAccountAdmin(admin.ModelAdmin):
         url = reverse("admin:companies_company_change", args=[account.company_id])
         return format_html('<a href="{}">{}</a>', url, account.company_id)
 
-    @admin.display(description="логин")
+    @admin.display(description="логин", ordering="user__username")
     def username(self, account):
         return account.user.get_username()
+
+    def get_action_choices(
+        self, request, default_choices=None, action_location=admin.ActionLocation.CHANGE_LIST
+    ):
+        # Своя пустая строка: стандартная в Django 6.1 ещё не переведена на русский.
+        return super().get_action_choices(
+            request, default_choices or [("", "Выберите действие")], action_location
+        )
 
     def get_form(self, request, obj=None, **kwargs):
         if obj is None:

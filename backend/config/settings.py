@@ -15,6 +15,8 @@ CSRF_TRUSTED_ORIGINS = [
     if value.strip()
 ]
 INSTALLED_APPS = [
+    # До админки: шаблон admin/base_site.html кабинета подменяет стандартный.
+    "apps.cabinet",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",

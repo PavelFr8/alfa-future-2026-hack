@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "apps.datasets",
     "apps.payments",
     "apps.quality",
+    "apps.jury",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -165,6 +166,21 @@ ACCOUNTS = {
 }
 # Пароль демо-клиентов. Пусто — команда create_demo_clients их не создаёт.
 DEMO_CLIENT_PASSWORD = os.environ.get("DEMO_CLIENT_PASSWORD", "")
+# Учётка жюри в админке. Пусто — команда create_jury её не создаёт.
+JURY_LOGIN = os.environ.get("JURY_LOGIN", "jury")
+JURY_PASSWORD = os.environ.get("JURY_PASSWORD", "")
+
+# Вход из интернет-банка по подписанной ссылке (apps/accounts/bank_sso.py). Секрет общий
+# с банком; пусто — вход по ссылке выключен.
+BANK_SSO_SECRET = os.environ.get("BANK_SSO_SECRET", "")
+if BANK_SSO_SECRET and len(BANK_SSO_SECRET) < 32:
+    raise ImproperlyConfigured("BANK_SSO_SECRET must be at least 32 characters.")
+# Демо-банк стенда сам подписывает ссылки за банк — только для демо-клиентов.
+BANK_DEMO_ENABLED = os.environ.get("BANK_DEMO_ENABLED", "false").lower() == "true"
+# Адрес модуля для ссылок из админки, например https://alfa-news.ru. Если админка на своём
+# поддомене, вход клиентом в модуле не выкидывает сотрудника из админки: cookie у адресов
+# разные. Пусто — тот же адрес, что у админки.
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

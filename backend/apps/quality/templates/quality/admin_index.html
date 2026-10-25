@@ -4,6 +4,14 @@
 <div id="content-main" class="app-list">
   <div class="module">
     <table style="width: 100%">
+      <caption><a href="{% url 'jury:case' %}" class="section">Проверка решения по кейсу</a></caption>
+      <tr>
+        <th scope="row"><a href="{% url 'jury:case' %}">Критерии кейса, где каждый виден, и готовые сводки</a></th>
+      </tr>
+    </table>
+  </div>
+  <div class="module">
+    <table style="width: 100%">
       <caption><a href="{% url 'quality:dashboard' %}" class="section">Мониторинг качества</a></caption>
       <tr>
         <th scope="row"><a href="{% url 'quality:dashboard' %}">Метрики сводок, отзывы клиентов и проверка экспертами</a></th>

@@ -1,0 +1,26 @@
+{% load static %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ссылка не сработала — Анализ бизнеса</title>
+  <link rel="icon" href="/app/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app/styles/tokens.css">
+  <link rel="stylesheet" href="{% static 'accounts/bank.css' %}">
+</head>
+<body>
+  <header class="bank-bar">
+    <span class="bank-mark" aria-hidden="true">А</span>
+    <span class="bank-name">Анализ бизнеса</span>
+  </header>
+  <main class="bank-page bank-page--narrow">
+    <h1>Ссылка не сработала</h1>
+    <p class="bank-lead">{{ reason }}</p>
+    <p class="bank-note">Ссылка из банка действует несколько минут и пускает один раз — так её нельзя переслать или открыть повторно.</p>
+    <p class="bank-actions">
+      <a class="bank-button" href="{% url 'sso:demo-bank' %}">Вернуться в банк</a>
+      <a href="/app/">Войти по логину и паролю</a>
+    </p>
+  </main>
+</body>
+</html>

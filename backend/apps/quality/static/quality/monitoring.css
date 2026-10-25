@@ -311,3 +311,11 @@
   float: none;
   width: auto;
 }
+
+.quality-log { margin-top: 24px; }
+
+.quality-log table { width: 100%; }
+
+.quality-log code { font-size: 0.75rem; }
+
+.quality-log__failed { color: var(--error-fg); }

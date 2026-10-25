@@ -1,0 +1,50 @@
+/* Страница «Проверка по кейсу» — поверх стилей админки. */
+.case section { margin-bottom: 32px; }
+
+.case h2 { margin: 0 0 12px; font-size: 1.125rem; }
+
+.case-start {
+  max-width: 900px;
+  padding: 16px 20px;
+  border: 1px solid var(--hairline-color);
+  border-radius: 8px;
+  background: var(--darkened-bg);
+}
+
+.case-start ol { margin: 0; padding-left: 20px; }
+
+.case-start li { margin: 6px 0; line-height: 1.5; list-style: decimal; }
+
+.case-warning {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--message-warning-bg, #ffc);
+  background: var(--body-bg);
+}
+
+.case table { width: 100%; max-width: 1200px; }
+
+.case-criteria th[scope="row"] { width: 28%; font-weight: 600; }
+
+.case-number { width: 2em; color: var(--body-quiet-color); font-variant-numeric: tabular-nums; }
+
+.case-criteria p { margin: 0 0 6px; }
+
+.case-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+
+.case-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+
+.case-actions form { display: inline; margin: 0; }
+
+.case-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.case-link:hover, .case-link:focus-visible { color: var(--link-hover-color); text-decoration: underline; }
+
+.case-quiet { color: var(--body-quiet-color); }

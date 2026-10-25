@@ -1,0 +1,108 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'jury/case.css' %}">{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Начало</a> › Проверка по кейсу
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main" class="case">
+  <section class="case-start" aria-labelledby="start-title">
+    <h2 id="start-title">Как проверить за 10 минут</h2>
+    <ol>
+      <li>
+        <strong>Войдите клиентом.</strong>
+        {% if bank_entry_enabled %}
+          <a href="{{ demo_bank_url }}" target="_blank" rel="noopener">Демо-банк</a> — выберите компанию,
+          и модуль откроется без пароля, как из интернет-банка.
+        {% endif %}
+        Или <a href="{{ module_url }}" target="_blank" rel="noopener">вход по паролю</a> — логины и пароль в README.
+      </li>
+      <li>
+        <strong>Откройте готовую сводку</strong> в истории слева. Новая — кнопкой «Получить сводку»:
+        агент разбирает {{ events_for_agent }} событий и проверяет себя, это около 9 минут, шаги видны на экране.
+      </li>
+      <li><strong>Спросите</strong> в чате справа и оцените сводку и ответ.</li>
+      <li>
+        <strong>Своя компания:</strong> <a href="{% url 'admin:companies_company_changelist' %}">Компании</a>
+        → «Завести клиента» → «Открыть модуль как клиент».
+      </li>
+      <li>
+        <strong>Качество:</strong> <a href="{% url 'quality:dashboard' %}">мониторинг</a>, проверка сводки
+        экспертом и журнал вызовов модели.
+      </li>
+    </ol>
+    {% if not separate_hosts %}
+      <p class="case-warning">
+        Модуль и админка открыты на одном адресе, поэтому вход клиентом завершит сессию в админке.
+        На стенде модуль живёт на отдельном адресе (PUBLIC_URL), и такого нет.
+      </p>
+    {% endif %}
+  </section>
+
+  <section class="case-ready" aria-labelledby="ready-title">
+    <h2 id="ready-title">Готовые сводки</h2>
+    {% if ready %}
+      <table>
+        <thead>
+          <tr><th scope="col">Клиент</th><th scope="col">Компания</th><th scope="col">Готова</th><th scope="col"></th></tr>
+        </thead>
+        <tbody>
+          {% for summary in ready %}
+            {% with account=summary.user.client %}
+              <tr>
+                <td>{{ summary.user.username }} · {{ account.get_role_display }}</td>
+                <td>{{ account.company_title }} <span class="case-quiet">{{ account.company_id }}</span></td>
+                <td>{{ summary.created_at|date:"d.m.Y H:i" }}</td>
+                <td class="case-actions">
+                  <a href="{% url 'quality:review' summary.pk %}">Проверка экспертом</a>
+                  {% if bank_entry_enabled %}
+                    <form method="post" action="{% url 'admin:accounts_clientaccount_open' account.pk %}" target="_blank">
+                      {% csrf_token %}
+                      <button type="submit" class="case-link">Открыть как клиент</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p>Сводок пока нет. Выберите клиентов в <a href="{% url 'admin:accounts_clientaccount_changelist' %}">списке</a> и запустите действие «Подготовить свежую сводку».</p>
+    {% endif %}
+  </section>
+
+  <section aria-labelledby="criteria-title">
+    <h2 id="criteria-title">Критерии успеха кейса</h2>
+    <table class="case-criteria">
+      <thead>
+        <tr><th scope="col">№</th><th scope="col">Критерий</th><th scope="col">Где посмотреть</th></tr>
+      </thead>
+      <tbody>
+        {% for item in criteria %}
+          <tr>
+            <td class="case-number">{{ item.number }}</td>
+            <th scope="row">{{ item.title }}</th>
+            <td>
+              <p>{{ item.where }}</p>
+              <p class="case-links">
+                {% for link in item.links %}<a href="{{ link.url }}"{% if link.external %} target="_blank" rel="noopener"{% endif %}>{{ link.label }}</a>{% endfor %}
+              </p>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <p class="case-quiet">
+    Учётка жюри — в группе «Эксперты банка»: видит всё, заводит клиентов и ставит экспертные оценки,
+    но ничего не удаляет.
+  </p>
+</div>
+{% endblock %}

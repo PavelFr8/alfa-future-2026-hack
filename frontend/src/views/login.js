@@ -119,5 +119,7 @@ async function loadDemoAccounts(section, onPick) {
         h('span', { class: 'demo-account__text' },
           h('span', { class: 'demo-account__company' }, account.company_title),
           h('span', { class: 'demo-account__role' }, `${account.role_title} · ${account.name}`)),
-        h('span', { class: 'demo-account__login' }, account.login))))));
+        h('span', { class: 'demo-account__login' }, account.login))))),
+    // Демо-банк стенда подписывает ссылку за банк, и модуль открывается без пароля.
+    h('a', { class: 'demo-accounts__bank', href: '/sso/demo-bank/' }, 'Войти из интернет-банка без пароля →'));
 }

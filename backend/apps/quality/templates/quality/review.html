@@ -91,5 +91,35 @@
       {% endif %}
     </section>
   </div>
+
+  {% if log.calls %}
+    <section class="quality-section quality-log" aria-labelledby="log-title">
+      <h2 id="log-title">Журнал вызовов модели</h2>
+      <p class="quality-quiet">
+        Каждый вызов агента: роль, модель, версия и хеш промпта, токены и время.
+        Всего {{ log.calls|length }} вызовов, {{ log.total_tokens }} токенов, {{ log.total_seconds }} с.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Роль</th><th scope="col">Карточки</th><th scope="col">Модель</th>
+            <th scope="col">Промпт</th><th scope="col">Токены: вход / ответ</th><th scope="col">Время, с</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for call in log.calls %}
+            <tr>
+              <td>{{ call.role }}{% if call.failed %} <strong class="quality-log__failed">· сбой</strong>{% endif %}</td>
+              <td>{{ call.cards|default:"—" }}</td>
+              <td>{{ call.model }}</td>
+              <td><code>{{ call.prompt }}</code></td>
+              <td>{{ call.prompt_tokens }} / {{ call.completion_tokens }}</td>
+              <td>{{ call.seconds }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
 </div>
 {% endblock %}

@@ -28,8 +28,8 @@ services:
 
   migrate:
     <<: *backend
-    # Демо-клиенты создаются, только если в .env задан DEMO_CLIENT_PASSWORD.
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py create_demo_clients"]
+    # Демо-клиенты и учётка жюри создаются, только если в .env заданы их пароли.
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py create_demo_clients && python manage.py create_jury"]
     depends_on:
       db:
         condition: service_healthy

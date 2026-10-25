@@ -14,8 +14,11 @@ async def health(request):
 
 urlpatterns = [
     path("health/", health, name="health"),
+    # Вход из интернет-банка по подписанной ссылке.
+    path("sso/", include("apps.accounts.sso_urls")),
     # Мониторинг качества — до админки: её последний маршрут ловит все адреса под /admin/.
     path("", include("apps.quality.urls")),
+    path("", include("apps.jury.urls")),
     path("admin/", admin.site.urls),
     path("api/v1/", include("apps.accounts.urls")),
     path("api/v1/", include("apps.summaries.urls")),

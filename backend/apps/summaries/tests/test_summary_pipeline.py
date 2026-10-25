@@ -13,9 +13,9 @@ from apps.summaries.application.answer_pipeline import AnswerPipeline
 from apps.summaries.application.runs import RunQueue, RunService, snapshot
 from apps.summaries.application.summary_pipeline import SummaryPipeline, pick_events
 from apps.summaries.container import build_runner
-from apps.summaries.infrastructure.draft_agent import DraftAgent
 from apps.summaries.models import Run, Summary
 from apps.summaries.tests.conftest import inline_queue, topic_queries
+from apps.summaries.tests.draft_agent import DraftAgent
 
 pytestmark = pytest.mark.django_db
 

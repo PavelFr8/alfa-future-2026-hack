@@ -205,3 +205,7 @@ if not 1 <= SUMMARY_EVENTS_FOR_AGENT <= 20:
 BANK_MATERIALS_DIR = Path(
     os.environ.get("BANK_MATERIALS_DIR", str(DATA_DIR / "raw" / "analyzy-alfa"))
 )
+BANK_SEARCH_DIR = Path(
+    os.environ.get("BANK_SEARCH_DIR", str(DATA_DIR / "processed" / "bank-search"))
+)
+BANK_SEARCH_MIN_SCORE = float(os.environ.get("BANK_SEARCH_MIN_SCORE", "-3"))

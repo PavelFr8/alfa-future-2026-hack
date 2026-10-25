@@ -13,3 +13,4 @@ PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 # Keep command tests out of the workspace artifacts directory.
 _report_test_dir = tempfile.TemporaryDirectory(prefix="analysis-tests-")
 ANALYSIS_REPORTS_DIR = _report_test_dir.name
+BANK_SEARCH_DIR = Path(_report_test_dir.name) / "bank-search"  # noqa: F405

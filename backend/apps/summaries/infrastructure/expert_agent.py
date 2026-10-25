@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from agent.bank_materials import load_bank_materials
+from agent.bank_search.service import retrieve_bank_context
 from agent.container import analysis_runner
 from agent.llm import AgentError
 from agent.reporting import check_sources, expert_document_sections, publish
@@ -45,8 +45,9 @@ class BriefTools(CompanyNewsTools):
             )
             if not event.text:
                 limitations.append(f"Статья {article.id}: доступен только заголовок и анонс.")
+        bank = retrieve_bank_context(company, sources)
         return ResearchContext(
-            company, sources, limitations, load_bank_materials(company=company, keywords=keywords)
+            company, sources, limitations + bank.limitations, bank.sources, bank.diagnostics
         )
 
 
@@ -168,6 +169,7 @@ class AgentStages:
     """Separate persisted rows for every agent invocation and review round."""
 
     TITLES = {
+        "bank_search": "Подбираю аналитику банка к новостям",
         "revision": "Ревьюер вернул анализ на доработку",
         "planner": "Определяю фокус анализа",
         "researcher": "Проверяю факты новостей",

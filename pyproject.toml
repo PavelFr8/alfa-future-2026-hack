@@ -8,10 +8,13 @@ dependencies = [
     "djangorestframework==3.18.3",
     "drf-spectacular==0.30.0",
     "feedparser==6.0.14",
+    "fastembed==0.9.0",
     "httpx==0.28.1",
     "langchain-core==1.7.0",
     "langgraph==1.2.16",
+    "numpy==2.5.4",
     "psycopg[binary,pool]==3.3.6",
+    "snowballstemmer==3.0.1",
     "trafilatura==2.3.1",
     "uvicorn==0.54.0",
 ]
@@ -25,15 +28,19 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["backend"]
+exclude = ["*.tests", "*.tests.*"]
 
 [tool.setuptools.package-data]
-agent = ["prompts/*.txt", "evals/*.md", "reference_data/*.json"]
+agent = ["prompts/*.txt", "evals/*.md", "evals/*.json", "bank_search/*.json"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings_test"
 pythonpath = ["backend"]
 testpaths = ["backend"]
 addopts = "-ra"
+
+[tool.coverage.run]
+omit = ["*/tests/*", "*/migrations/*"]
 
 [tool.ruff]
 target-version = "py312"

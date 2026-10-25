@@ -6,6 +6,7 @@ import re
 from copy import deepcopy
 from datetime import datetime
 
+from agent.bank_search.service import sources_for_cards, sources_for_event
 from agent.evidence import validate_recommendation_evidence
 from agent.failures import record_stage_failure
 from agent.grounding import (
@@ -97,6 +98,7 @@ class ExpertWorkflow:
         drafts, findings, actions, errors = [], [], [], []
         for packet in event_packets(state["facts"], state["sources"]):
             identifier = packet["id"]
+            bank_sources = sources_for_event(state.get("bank_sources", []), packet["sources"])
             if state["attempt"] and identifier in approved and identifier in old:
                 finding = deepcopy(old[identifier])
                 draft = finding["grounding"]["draft"]
@@ -108,7 +110,7 @@ class ExpertWorkflow:
                 "as_of": state.get("as_of"),
                 "company": model_company(state["company"]),
                 "observations": catalog,
-                "bank_sources": state.get("bank_sources", []),
+                "bank_sources": bank_sources,
                 "facts": packet["facts"],
                 "event_sources": [
                     {
@@ -175,7 +177,7 @@ class ExpertWorkflow:
                     trace[-1]["preserved_fields"] = {identifier: preserved}
             draft = {**draft, "id": identifier, "scope": "event"}
             issues = validate_grounded_finding(
-                draft, state["company"], catalog, packet["facts"], state.get("bank_sources", [])
+                draft, state["company"], catalog, packet["facts"], bank_sources
             )
             if draft.get("expert_ids"):
                 issues.append("Новостной эксперт не ссылается на мнения других агентов")
@@ -236,7 +238,7 @@ class ExpertWorkflow:
             payload = {
                 "company": model_company(state["company"]),
                 "observations": catalog,
-                "bank_sources": state.get("bank_sources", []),
+                "bank_sources": sources_for_cards(state.get("bank_sources", []), experts),
                 "expert_cards": [compact_card(card) for card in experts],
                 "facts": [fact for fact in state["facts"] if fact["id"] not in excluded],
                 "capabilities": state["company"].get("analysis_capabilities", {}),

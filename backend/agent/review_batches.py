@@ -2,6 +2,7 @@
 
 import re
 
+from agent.bank_search.service import sources_for_cards
 from agent.expert_workflow import compact_card, review_card
 from agent.failures import record_stage_failure, unavailable_review
 from agent.grounding import CHECK_DIMENSIONS
@@ -50,7 +51,7 @@ def review_batches(runner, state, findings, locked_ids, trace):
             "review_scope": "batch_cards_only",
             "facts": batch_facts,
             "sources": [s for s in state["sources"] if s["source_id"] in source_ids],
-            "bank_sources": state.get("bank_sources", []),
+            "bank_sources": sources_for_cards(state.get("bank_sources", []), group),
             "capabilities": state["company"].get("analysis_capabilities", {}),
         }
         try:

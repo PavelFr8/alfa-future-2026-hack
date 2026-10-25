@@ -100,7 +100,9 @@ def test_expert_adapter_runs_full_graph_without_final_rewrite(monkeypatch):
 
     monkeypatch.setattr(expert_agent, "analysis_runner", factory)
     monkeypatch.setattr(BriefTools, "company", lambda self, company_id: deepcopy(COMPANY))
-    monkeypatch.setattr(expert_agent, "load_bank_materials", lambda **_: [])
+    from agent.bank_search.service import BankContext
+
+    monkeypatch.setattr(expert_agent, "retrieve_bank_context", lambda *_: BankContext())
     event = SimpleNamespace(
         id="c1",
         title=TITLE,
@@ -151,3 +153,12 @@ def test_stage_progress_retains_each_call_and_reviewer_feedback():
     ]
     assert "доработку" in progress.steps[3][0][3]
     assert "Повторный" in progress.steps[4][0][2]
+
+
+def test_service_always_uses_verified_expert_agent(monkeypatch):
+    from apps.summaries.container import _summary_agent
+
+    monkeypatch.delenv("LLM_API_KEY", raising=False)
+    assert isinstance(_summary_agent(), ExpertAgent)
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    assert isinstance(_summary_agent(), ExpertAgent)

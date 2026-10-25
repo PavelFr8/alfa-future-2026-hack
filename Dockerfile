@@ -20,11 +20,19 @@ FROM backend AS static-builder
 RUN DJANGO_SECRET_KEY=build-only-not-a-runtime-secret DATABASE_ENGINE=sqlite \
     STATIC_ROOT=/tmp/static python manage.py collectstatic --noinput
 
+FROM node:24-bookworm-slim AS landing-builder
+WORKDIR /landing
+RUN npm install --global pnpm@11.25.0
+COPY landing/package.json landing/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY landing/ ./
+RUN pnpm build
+
 FROM nginx:stable-alpine AS nginx
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=static-builder /tmp/static/ /data/static/
-# С корня — лендинг команды: он собран заранее, в образ идёт готовый dist.
-COPY landing/dist /usr/share/nginx/html/
+# Лендинг собирается из тех же исходников, которые проверяет CI.
+COPY --from=landing-builder /landing/dist/ /usr/share/nginx/html/
 # Модуль «Анализ бизнеса» без сборки — только файлы, которые отдаются браузеру.
 COPY frontend/index.html frontend/favicon.svg /usr/share/nginx/html/app/
 COPY frontend/src /usr/share/nginx/html/app/src

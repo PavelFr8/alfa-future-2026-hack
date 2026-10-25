@@ -73,16 +73,52 @@ def test_failed_summary_is_visible_in_its_run(runner, client_api):
     assert detail["run"]["status"] == "failed"
 
 
-def test_strange_last_event_id_reads_from_the_start(runner, client_api, company_news):
+@pytest.mark.parametrize("last_id", ["²", "9" * 10000, "2147483648", "9999999999", "-1"])
+def test_strange_last_event_id_reads_from_the_start(runner, client_api, company_news, last_id):
     request_id = uuid.uuid4()
     first = read_stream(start(client_api, request_id, **STREAM))
     run = Run.objects.get(request_id=request_id)
 
     again = read_stream(
-        client_api.get(f"/api/v1/runs/{run.pk}/events/", HTTP_LAST_EVENT_ID="²", **STREAM)
+        client_api.get(f"/api/v1/runs/{run.pk}/events/", HTTP_LAST_EVENT_ID=last_id, **STREAM)
     )
 
     assert again == first
+
+
+def test_request_id_cannot_be_reused_for_a_different_operation(runner, client_api, company_news):
+    request_id = uuid.uuid4()
+    summary_id = start(client_api, request_id).json()["summary_id"]
+    before = (Run.objects.count(), Message.objects.count())
+    response = client_api.post(
+        f"/api/v1/summaries/{summary_id}/messages/",
+        {"request_id": str(request_id), "message": "Что со ставкой?"},
+        format="json",
+    )
+    assert response.status_code == 409
+    assert (Run.objects.count(), Message.objects.count()) == before
+
+
+def test_question_retry_checks_summary_and_text(runner, client_api, company_news):
+    first_summary = start(client_api).json()["summary_id"]
+    other_summary = start(client_api).json()["summary_id"]
+    request_id = uuid.uuid4()
+    body = {"request_id": str(request_id), "message": "Что со ставкой?"}
+    endpoint = f"/api/v1/summaries/{first_summary}/messages/"
+    first = client_api.post(endpoint, body, format="json")
+    assert first.status_code == 202
+    before = (Run.objects.count(), Message.objects.count())
+    again = client_api.post(endpoint, body, format="json")
+    assert again.json()["run_id"] == first.json()["run_id"]
+    changed = client_api.post(endpoint, {**body, "message": "Другой вопрос"}, format="json")
+    moved = client_api.post(
+        f"/api/v1/summaries/{other_summary}/messages/",
+        body,
+        format="json",
+    )
+    assert changed.status_code == moved.status_code == 409
+    assert start(client_api, request_id).status_code == 409
+    assert (Run.objects.count(), Message.objects.count()) == before
 
 
 def test_reconnect_reads_only_the_missed_events(runner, client_api, company_news):

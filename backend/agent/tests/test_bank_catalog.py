@@ -1,27 +1,25 @@
 from datetime import date
 
-from agent.bank_materials import load_bank_materials
+from agent.bank_search.registry import load_documents
 from agent.expert_workflow import preserve_supported_fields
 from agent.grounding import inference_issues
 from agent.tests.test_expert_workflow import CARD
 
 
-def test_bank_selection_is_personal_and_2021_report_is_archived():
-    sources = load_bank_materials(as_of=date(2026, 10, 24), company={"okved_name": "Добыча золота"})
-    assert sources[0]["source_id"] == "BANK_ALFA_GOLD_AUG26_P2"
-    coal = load_bank_materials(as_of=date(2026, 10, 24), company={"okved_name": "Добыча угля"})
-    assert all(s["source_id"] != "BANK_ALFA_GOLD_AUG26_P2" for s in coal)
-    assert len(sources) <= 4
-    assert all(not s.get("archived") for s in sources)
-    assert any(s.get("archived") for s in load_bank_materials(include_archived=True))
+def test_document_registry_contains_all_available_documents_without_excerpts():
+    sources = load_documents(as_of=date(2026, 10, 24))
+    assert len(sources) == 8
+    assert all("text" not in source and "topics" not in source for source in sources)
+    assert all(not source.get("archived") for source in sources)
+    assert len(load_documents(as_of=date.max, include_archived=True)) == 9
 
 
 def test_unknown_publication_date_uses_receipt_date_without_inventing_publication():
-    earlier = load_bank_materials(as_of=date(2026, 10, 23))
+    earlier = load_documents(as_of=date(2026, 10, 23))
     assert not any(s["source_id"] == "BANK_ALFA_GOLD_AUG26_P2" for s in earlier)
     gold = next(
         s
-        for s in load_bank_materials(as_of=date(2026, 10, 24))
+        for s in load_documents(as_of=date(2026, 10, 24))
         if s["source_id"] == "BANK_ALFA_GOLD_AUG26_P2"
     )
     assert gold["published_at"] is None
@@ -49,11 +47,10 @@ def test_bank_quote_is_a_separate_canonical_section_and_takeaway_is_not_rewritte
     from agent.tests.test_orchestrator import RESEARCH, FakeLLM
     from agent.tools.company_news import ResearchContext
 
-    source = next(
-        s
-        for s in load_bank_materials(as_of=date(2026, 10, 24))
-        if s["source_id"] == "BANK_ALFA_GOLD_AUG26_P2"
-    )
+    source = {
+        **load_documents(as_of=date(2026, 10, 24))[0],
+        "text": "Ожидается сохранение жёстких денежно-кредитных условий.",
+    }
     takeaway = (
         "Проверьте чувствительность компании к стоимости финансирования по действующему договору."
     )

@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsClient
 
 from ..application.answer_pipeline import message_payload
-from ..application.runs import snapshot
+from ..application.runs import RequestConflict, snapshot
 from ..container import get_runner
 from ..models import Run, Summary
 from .serializers import (
@@ -50,6 +50,14 @@ class RunView(APIView):
     renderer_classes = [JSONRenderer, EventStreamRenderer]
     throttle_scope = ""
     throttled_methods = ("POST",)
+
+    def handle_exception(self, exc):
+        if isinstance(exc, RequestConflict):
+            return Response(
+                {"detail": "Этот request_id уже использован для другого запроса."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return super().handle_exception(exc)
 
     def get_throttles(self):
         if self.request.method in self.throttled_methods and self.throttle_scope:
@@ -146,7 +154,9 @@ class RunEventsView(RunView):
         run = get_object_or_404(Run.objects.filter(user=request.user), pk=run_id)
         raw = request.headers.get("Last-Event-ID") or request.query_params.get("after", "0")
         # isascii: str.isdigit() пропускает «²», а int() на нём падает.
-        after = int(raw) if raw.isascii() and raw.isdigit() else 0
+        after = int(raw) if len(raw) <= 10 and raw.isascii() and raw.isdigit() else 0
+        if after > 2**31 - 1:
+            after = 0
         return event_stream(run.pk, after=after)
 
 

@@ -8,7 +8,7 @@ from apps.news.domain.catalog import derive_topics
 from apps.news.tests.fakes import InlineExecutor, raw_article
 from apps.summaries.application.runs import RunQueue
 from apps.summaries.container import build_runner, use_runner
-from apps.summaries.infrastructure.draft_agent import DraftAgent
+from apps.summaries.tests.draft_agent import DraftAgent
 
 
 def inline_queue() -> RunQueue:

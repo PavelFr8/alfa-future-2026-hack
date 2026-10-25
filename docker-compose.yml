@@ -40,9 +40,11 @@ services:
     environment:
       ANALYSIS_REPORTS_DIR: /app/reports
       BANK_MATERIALS_DIR: /app/bank-materials
+      BANK_SEARCH_DIR: /app/bank-search
     volumes:
       - analysis_reports:/app/reports
       - ./data/raw/analyzy-alfa:/app/bank-materials:ro
+      - ./data/processed/bank-search:/app/bank-search:ro
     command: ["sh", "-c", "exec uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers $${WEB_CONCURRENCY:-1} --no-proxy-headers"]
     depends_on:
       migrate:

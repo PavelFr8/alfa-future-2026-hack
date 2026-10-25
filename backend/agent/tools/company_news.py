@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from agent.bank_materials import load_bank_materials
+from agent.bank_search.service import retrieve_bank_context
 from agent.llm import AgentError
 from apps.datasets.context import get_company_context
 from apps.news.application.search import SearchQuery
@@ -22,6 +22,7 @@ class ResearchContext:
     sources: list[dict]
     limitations: list[str]
     bank_sources: list[dict] = field(default_factory=list)
+    bank_search: dict = field(default_factory=dict)
 
 
 class CompanyNewsTools:
@@ -67,14 +68,13 @@ class CompanyNewsTools:
                     "matched_by": list(item.matched_by),
                 }
             )
-        bank_sources = load_bank_materials(company=company, keywords=keywords)
-        if not bank_sources:
-            limitations.append("Материалы банка для даты анализа недоступны.")
+        bank = retrieve_bank_context(company, sources)
+        limitations.extend(bank.limitations)
         if not sources:
             limitations.append(
                 "Новости по компании не найдены; анализ ограничен доступным профилем."
             )
-        return ResearchContext(company, sources, limitations, bank_sources)
+        return ResearchContext(company, sources, limitations, bank.sources, bank.diagnostics)
 
 
 def select_excerpt(text, queries):

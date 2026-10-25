@@ -13,7 +13,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: python -m pip install -r requirements-dev.txt
-      - run: pytest --cov=apps --cov-report=term-missing --cov-fail-under=80
+      - run: pytest --cov=apps --cov=agent --cov-report=term-missing --cov-fail-under=80
 
   frontend:
     runs-on: ubuntu-latest
@@ -24,6 +24,20 @@ jobs:
           node-version: '22'
       # Фронт без зависимостей: тесты идут встроенным раннером Node.
       - run: node --test frontend/tests/*.test.mjs
+
+  landing:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: landing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
 
   data-postgres:
     runs-on: ubuntu-latest

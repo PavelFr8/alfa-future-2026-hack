@@ -1,0 +1,132 @@
+[
+  {
+    "source_id": "BANK_ALFA_7M26_P1",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк, Центр макроэкономического анализа",
+    "title": "Макростатистика 7М26: данные по рынку труда не подтверждают охлаждения экономики",
+    "published_at": "2026-09-07T00:00:00+00:00",
+    "url": "https://drive.google.com/file/d/1HZDq3WGRFdzgm1TZ5hWL23Q3I9c2Eq64/view#page=1",
+    "page": 1,
+    "provenance": {
+      "original_file": "ALFA-7M26.pdf",
+      "origin": "Приложение 2 задания, предоставленная папка аналитики Альфа-Банка",
+      "original_sha256": "3c64c1e43f3b46a795f9581967f2dbc8efb0994cb77ab82e95da180830e9ff8c"
+    },
+    "page_count": 4
+  },
+  {
+    "source_id": "BANK_ALFA_RATE_SEP26_P1",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк",
+    "title": "Ключевая ставка ЦБ РФ: ставка без изменения на 14,0%, риторика стала жестче",
+    "published_at": "2026-09-11T00:00:00+00:00",
+    "url": "/api/v1/bank-materials/BANK_ALFA_RATE_SEP26_P1/#page=1",
+    "page": 1,
+    "provenance": {
+      "original_file": "ALFA-Macro_Insights-Policy_Rate_11Sep.pdf",
+      "original_sha256": "92a96805f2b720f76bd0c52d2491044812b38401ab62d0f4a9157b4ca81c49bb"
+    },
+    "page_count": 4
+  },
+  {
+    "source_id": "BANK_ALFA_CONSUMPTION_P1",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк",
+    "title": "Потребление на пике",
+    "published_at": "2026-08-05T00:00:00+00:00",
+    "url": "/api/v1/bank-materials/BANK_ALFA_CONSUMPTION_P1/#page=1",
+    "page": 1,
+    "provenance": {
+      "original_file": "ALFA-consumption.pdf",
+      "original_sha256": "807ee9925cf7d15ecffc72ad7142f9a83d342cd19690e12dd3b90aa2ba8ea1c6"
+    },
+    "page_count": 4
+  },
+  {
+    "source_id": "BANK_ALFA_1H26_P1",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк",
+    "title": "Макростатистика 1П26: слабый рост смещает прогноз роста ВВП на 0,1% за год",
+    "published_at": "2026-07-31T00:00:00+00:00",
+    "url": "/api/v1/bank-materials/BANK_ALFA_1H26_P1/#page=1",
+    "page": 1,
+    "provenance": {
+      "original_file": "ALFA-macro_stat1H26.pdf",
+      "original_sha256": "84899553fadf3e49abac7074c7b7d2afc2fa5c70b7fde0bf4c3eabe3d7402266"
+    },
+    "page_count": 5
+  },
+  {
+    "source_id": "BANK_ALFA_STEEL_2021_P1",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк",
+    "title": "Российская сталь: ралли цен продолжается; прогноз результатов за 1К21",
+    "published_at": "2021-04-15T00:00:00+00:00",
+    "url": "/api/v1/bank-materials/BANK_ALFA_STEEL_2021_P1/#page=1",
+    "page": 1,
+    "provenance": {
+      "original_file": "ALFA_Russian_Steels_1К21PreviewUpdate_15Apr2021.pdf",
+      "original_sha256": "36eaaa58ae68d858db3600dbf3cc93d0bdefb8ca03f1f5cc154c532cc32e0c86"
+    },
+    "archived": true,
+    "page_count": 4
+  },
+  {
+    "source_id": "BANK_ALFA_FI_3Q26_P2",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк",
+    "title": "Долговой рынок: тактический взгляд на 3-й квартал 2026 г.",
+    "published_at": "2026-07-22T00:00:00+00:00",
+    "url": "/api/v1/bank-materials/BANK_ALFA_FI_3Q26_P2/#page=2",
+    "page": 2,
+    "provenance": {
+      "original_file": "FI_Strategy_3Q26_22072026.pdf",
+      "original_sha256": "6c3a4882ee784b608880693d8ba2b62d0ba2236e34b404179adaab909c6dd046"
+    },
+    "page_count": 27
+  },
+  {
+    "source_id": "BANK_ALFA_GOLD_AUG26_P2",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк",
+    "title": "Обзор рынка золота. Август 2026",
+    "published_at": null,
+    "url": "/api/v1/bank-materials/BANK_ALFA_GOLD_AUG26_P2/#page=2",
+    "page": 2,
+    "provenance": {
+      "original_file": "Gold_digest_August26.pdf",
+      "original_sha256": "4159576a6223985dd318b6f5a04ad4aeb888f47a6c266d0e9ee9eb35bf01e245"
+    },
+    "available_at": "2026-10-24T00:00:00+00:00",
+    "date_label": "Обзор за август 2026; дата публикации не указана",
+    "page_count": 8
+  },
+  {
+    "source_id": "BANK_ALFA_INFLATION_SEP26_P1",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк",
+    "title": "Инфляция 25–31 августа: основные выводы",
+    "published_at": "2026-09-02T00:00:00+00:00",
+    "url": "/api/v1/bank-materials/BANK_ALFA_INFLATION_SEP26_P1/#page=1",
+    "page": 1,
+    "provenance": {
+      "original_file": "Inflation_tracker_02.pdf",
+      "original_sha256": "09d5537f6a52f5f8f2d9518ed9171e794382972ce38cbdc4bd3099b2db129d0c"
+    },
+    "page_count": 3
+  },
+  {
+    "source_id": "BANK_ALFA_BOND_SEP26_P1",
+    "source_type": "bank_analytics",
+    "source_name": "Альфа-Банк",
+    "title": "Бонд Бриф: итоги недели. Заседание ЦБ по ставке добавило долговому рынку негатива",
+    "published_at": "2026-09-14T00:00:00+00:00",
+    "url": "/api/v1/bank-materials/BANK_ALFA_BOND_SEP26_P1/#page=1",
+    "page": 1,
+    "provenance": {
+      "original_file": "Бонд_Бриф_14092026.pdf",
+      "original_sha256": "87dc17520e2a744f95580ee2ec42461d0ee6ebf19e752622a49c49600cb1b055"
+    },
+    "page_count": 5
+  }
+]

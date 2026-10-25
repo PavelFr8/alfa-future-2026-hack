@@ -18,6 +18,8 @@
   Проверенные карточки собираются кодом, без финального переписывания.
 - **Фронт без сборки** (`frontend/`) и **лендинг команды на React** (`landing/`).
 - **Django через ASGI, PostgreSQL, Nginx, Docker Compose.**
+- **Поиск по полным материалам банка:** локальный BM25, эмбеддинги и cross-encoder,
+  без отдельной векторной БД. Индекс и модели подготавливаются отдельной командой.
 
 ## Быстрый старт
 
@@ -123,8 +125,7 @@ docker compose exec backend python manage.py create_client ivanov --company U_47
 
 Модель и настройки — в `.env.example`. `LLM_MAX_TOTAL_TOKENS=0` отключает суммарный
 токенный бюджет; ограничения одного ответа и числа вызовов сохраняются. Отбор событий
-задаёт `SUMMARY_EVENTS_FOR_AGENT` (1–20). Детали: [архитектура агента](backend/agent/README.md),
-[объединение веток](docs/final-union.md).
+задаёт `SUMMARY_EVENTS_FOR_AGENT` (1–20). Детали: [архитектура агента](backend/agent/README.md).
 
 ```bash
 python3 scripts/analyze_company.py U_76 --limit 3
@@ -151,8 +152,7 @@ python scripts/run_audit.py                     # data/processed/audit-v1, ок�
 Worker при старте сам загрузит витрины в базу и обновит статистику планировщика БД. Без
 витрин он загружает базовые профили из CSV (`import_companies --if-empty`). Правила
 данных, API контекста и проверки на выгрузке кейса — в
-[инструкции слоя данных](backend/apps/datasets/README.md); отчёт аудита — в
-[docs/audit/](docs/audit/README.md).
+[инструкции слоя данных](backend/apps/datasets/README.md).
 
 ## Парсер новостей
 
@@ -322,3 +322,23 @@ scripts/           аудит данных и запуск отчёта
 data/              локальные CSV и витрины (в git не попадают)
 nginx/             proxy и статика
 ```
+
+Лендинг собирается из `landing/src` и `landing/public` при сборке Docker-образа.
+`landing/dist` и `node_modules` — локальные результаты сборки и не хранятся в Git.
+Для отдельной проверки лендинга: Node 24.15+, `cd landing && pnpm install --frozen-lockfile && pnpm check`
+(pnpm 11.25.0).
+
+Для подготовки поиска разместите полные постраничные TXT рядом с PDF в
+`data/raw/analyzy-alfa` и выполните в настроенном Python-окружении:
+
+```bash
+python backend/manage.py prepare_bank_search --download-models \
+  --materials data/raw/analyzy-alfa --output data/processed/bank-search
+```
+
+При повторной подготовке с имеющимися моделями уберите `--download-models`.
+Модели и исходные материалы хранятся отдельно от Git.
+
+Требование к продукту: новостная сводка, помимо интерпретации событий банком,
+может содержать нативную рекламу банковских продуктов в тексте.
+Автоматическая генерация продуктовой рекламы пока не включена.

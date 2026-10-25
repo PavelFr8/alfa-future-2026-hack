@@ -34,6 +34,18 @@ QUEUE_WORDS = ("запрос", "запроса", "запросов")
 Work = Callable[[Run, RunProgress], dict]
 
 
+class RequestConflict(Exception):
+    """The idempotency key already identifies a different operation."""
+
+
+def _same_request(run: Run, kind: str, summary=None, text=None) -> Run:
+    if run.kind != kind or (summary is not None and run.summary_id != summary.pk):
+        raise RequestConflict
+    if text is not None and not run.messages.filter(author=Message.Author.USER, text=text).exists():
+        raise RequestConflict
+    return run
+
+
 class RunQueue:
     """Пул потоков для работ одного вида. Кто ждёт свободного потока, видит своё место.
 
@@ -116,7 +128,7 @@ class RunService:
     def start_summary(self, user, request_id: uuid.UUID) -> Run:
         existing = Run.objects.filter(user=user, request_id=request_id).first()
         if existing is not None:
-            return existing
+            return _same_request(existing, Run.Kind.SUMMARY)
         account = user.client
         try:
             with transaction.atomic():
@@ -129,14 +141,17 @@ class RunService:
                 self._announce(run)
         except IntegrityError:
             # Тот же запрос пришёл дважды одновременно: отдаём работу, которую создал первый.
-            return Run.objects.get(user=user, request_id=request_id)
+            existing = Run.objects.filter(user=user, request_id=request_id).first()
+            if existing is None:
+                raise
+            return _same_request(existing, Run.Kind.SUMMARY)
         self._summary_queue.submit(run.pk, partial(self._execute, run.pk, self._summaries.run))
         return run
 
     def ask(self, user, summary: Summary, request_id: uuid.UUID, text: str) -> Run:
         existing = Run.objects.filter(user=user, request_id=request_id).first()
         if existing is not None:
-            return existing
+            return _same_request(existing, Run.Kind.ANSWER, summary, text)
         try:
             with transaction.atomic():
                 run = Run.objects.create(
@@ -147,7 +162,10 @@ class RunService:
                 )
                 self._announce(run)
         except IntegrityError:
-            return Run.objects.get(user=user, request_id=request_id)
+            existing = Run.objects.filter(user=user, request_id=request_id).first()
+            if existing is None:
+                raise
+            return _same_request(existing, Run.Kind.ANSWER, summary, text)
         self._answer_queue.submit(run.pk, partial(self._execute, run.pk, self._answers.run))
         return run
 

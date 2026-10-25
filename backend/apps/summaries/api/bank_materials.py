@@ -10,7 +10,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from agent.bank_materials import load_bank_materials
+from agent.bank_search.service import resolve_index_source
 from apps.accounts.permissions import IsClient
 
 
@@ -19,10 +19,7 @@ class BankMaterialView(APIView):
 
     @extend_schema(responses={(200, "application/pdf"): bytes})
     def get(self, request, source_id):
-        source = next(
-            (s for s in load_bank_materials(include_archived=True) if s["source_id"] == source_id),
-            None,
-        )
+        source = resolve_index_source(source_id)
         if source is None:
             raise Http404
         provenance = source.get("provenance", {})

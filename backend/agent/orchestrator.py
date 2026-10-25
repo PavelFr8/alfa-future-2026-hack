@@ -17,6 +17,7 @@ from typing import Protocol, TypedDict
 from jsonschema import Draft202012Validator
 from langgraph.graph import END, START, StateGraph
 
+from agent.bank_search.service import sources_for_cards
 from agent.completion import analysis_completion
 from agent.evidence import bind_source_quote, validate_recommendation_evidence
 from agent.expert_workflow import ExpertWorkflow, card_hash, compact_card, review_card
@@ -84,6 +85,7 @@ class RunState(TypedDict, total=False):
     plan: dict
     sources: list[dict]
     bank_sources: list[dict]
+    bank_search: dict
     facts: list[dict]
     findings: list[dict]
     recommendations: list[dict]
@@ -348,6 +350,9 @@ class Orchestrator(ExpertWorkflow):
             if role == "news_expert":
                 fields["id"]["enum"] = [payload["event_id"]]
                 fields["scope"]["enum"] = ["event"]
+            fields["bank_evidence"]["items"]["properties"]["source_id"]["enum"] = [
+                source["source_id"] for source in payload.get("bank_sources", [])
+            ]
             if role == "strategist":
                 fields["expert_ids"]["items"]["enum"] = [
                     item["id"] for item in payload["expert_cards"]
@@ -689,10 +694,31 @@ class Orchestrator(ExpertWorkflow):
     def _collect(self, state):
         if state["company"].get("data_quality", {}).get("profile_unavailable"):
             return {"sources": [], "limitations": state["company"]["limitations"], "payload": {}}
-        context = self.tools.collect(state["company"], state["limit"], state["plan"]["keywords"])
+        callback = getattr(self, "stage_callback", None)
+        metadata = {"id": f"bank-{uuid.uuid4().hex[:12]}", "role": "bank_search"}
+        if callback:
+            callback({**metadata, "status": "running"})
+        try:
+            context = self.tools.collect(
+                state["company"], state["limit"], state["plan"]["keywords"]
+            )
+        except Exception:
+            if callback:
+                callback({**metadata, "status": "warning"})
+            raise
+        if callback:
+            callback(
+                {
+                    **metadata,
+                    "status": "warning"
+                    if context.bank_search.get("status") == "unavailable"
+                    else "done",
+                }
+            )
         return {
             "sources": deepcopy(context.sources),
             "bank_sources": deepcopy(context.bank_sources),
+            "bank_search": deepcopy(context.bank_search),
             "limitations": list(context.limitations),
             "payload": {
                 "company": model_company(state["company"]),
@@ -881,7 +907,9 @@ class Orchestrator(ExpertWorkflow):
                         for source in state["sources"]
                         if source["source_id"] in cited_sources
                     ],
-                    "bank_sources": state.get("bank_sources", []),
+                    "bank_sources": sources_for_cards(state.get("bank_sources", []), findings)
+                    if self.expert_pipeline
+                    else state.get("bank_sources", []),
                     "capabilities": state["company"].get("analysis_capabilities", {}),
                 },
                 trace,
@@ -1247,6 +1275,7 @@ class Orchestrator(ExpertWorkflow):
             "schema_version": "4.0" if self.grounded else "3.0",
             "pipeline": "grounded" if self.grounded else "legacy",
             "bank_sources": deepcopy(state.get("bank_sources", [])),
+            "bank_search": deepcopy(state.get("bank_search", {})),
             **(
                 {
                     "analysis_mode": "expert_cards",

@@ -1,20 +1,13 @@
-"""Черновой агент без ИИ: оценивает события по словарю и пишет выводы по шаблонам.
-
-Он нужен, пока нет настоящего агента: с ним на настоящих новостях работают фронт, стриминг
-шагов и проверка ссылок. Настоящий агент реализует тот же контракт (application/brief.py),
-и в container.py достаточно поменять одну строку. Фронт по generator="draft" честно
-предупреждает клиента, что выводы черновые.
-"""
+"""Deterministic test agent; production always uses ExpertAgent."""
 
 from collections import defaultdict
 from datetime import datetime
 
 from apps.accounts.models import Role
 from apps.news.domain.dedup import meaningful_words, similarity, stem, title_tokens
-
-from ..application.brief import Brief, BriefEvent, BriefTopic, NewsLookup, Question
-from ..application.progress import RunProgress, StepStatus
-from ..application.wording import count, day_month, lower_first, shorten
+from apps.summaries.application.brief import Brief, BriefEvent, BriefTopic, NewsLookup, Question
+from apps.summaries.application.progress import RunProgress, StepStatus
+from apps.summaries.application.wording import count, day_month, lower_first, shorten
 
 TOP_EVENTS = 12
 HIGHLIGHTS = 3

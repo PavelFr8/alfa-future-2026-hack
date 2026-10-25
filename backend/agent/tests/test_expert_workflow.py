@@ -203,17 +203,20 @@ def test_company_context_is_identical_for_expert_and_strategist():
 def test_bank_stance_requires_a_real_contiguous_quote():
     from datetime import date
 
-    from agent.bank_materials import load_bank_materials
+    from agent.bank_search.registry import load_documents
     from agent.grounding import validate_grounded_finding
 
-    materials = load_bank_materials(as_of=date(2026, 10, 24))
+    materials = [
+        {
+            **load_documents(as_of=date(2026, 10, 24))[0],
+            "text": "Ожидается сохранение жёстких денежно-кредитных условий.",
+        }
+    ]
     quoted = {
         **CARD,
         "bank_relation": "context",
         "bank_view": "Макрооценка задаёт фон проверки.",
-        "bank_evidence": [
-            {"source_id": materials[0]["source_id"], "quote": materials[0]["text"].split("\n")[1]}
-        ],
+        "bank_evidence": [{"source_id": materials[0]["source_id"], "quote": materials[0]["text"]}],
     }
     assert validate_grounded_finding(quoted, COMPANY, {}, RESEARCH["facts"], materials) == []
     quoted["bank_evidence"][0]["quote"] = "Банк считает эту компанию неплатёжеспособной."
@@ -223,9 +226,9 @@ def test_bank_stance_requires_a_real_contiguous_quote():
 def test_bank_excerpt_is_not_available_before_publication_date():
     from datetime import date
 
-    from agent.bank_materials import load_bank_materials
+    from agent.bank_search.registry import load_documents
 
-    rows = load_bank_materials(as_of=date(2026, 9, 6))
+    rows = load_documents(as_of=date(2026, 9, 6))
     assert all(row["published_at"][:10] <= "2026-09-06" for row in rows)
     assert not any(row["source_id"] == "BANK_ALFA_7M26_P1" for row in rows)
 

@@ -435,7 +435,14 @@ Basic-аутентификацию API не принимает: через не�
    `docker compose --profile tools run --rm bank-search`: он скачает модели поиска.
 
 Обновление: `git fetch && git checkout <новый тег>`, затем тот же `up --build -d --wait`.
-Копия базы: `docker compose exec -T db pg_dump -U news_analytics news_analytics > backup.sql`.
+Копия базы — `deploy/backup-db.sh`: сжатый `pg_dump` в `~/backups`, хранятся семь дней. На стенде
+он запускается по cron каждую ночь:
+
+```bash
+(crontab -l 2>/dev/null; echo "30 3 * * * $PWD/deploy/backup-db.sh >> $HOME/backups/backup.log 2>&1") | crontab -
+```
+
+Восстановление — командой из шапки скрипта (`pg_restore --clean`).
 
 ## Боевой запуск
 

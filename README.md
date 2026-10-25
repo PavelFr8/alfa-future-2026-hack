@@ -28,6 +28,8 @@
 ```bash
 cp .env.example .env
 # в .env: DEMO_CLIENT_PASSWORD=<пароль демо-клиентов>, LLM_API_KEY=<ключ команды>
+# CSV кейса — в data/raw/, PDF аналитики банка — в data/raw/analyzy-alfa/ (см. ниже)
+docker compose --profile tools run --rm bank-search   # один раз: поиск по аналитике банка
 docker compose up --build -d --wait
 ```
 
@@ -364,6 +366,7 @@ Basic-аутентификацию API не принимает: через не�
 | `LLM_API_KEY` | пусто | ключ шлюза для экспертных сводок |
 | `LLM_BASE_URL`, `LLM_MODEL` | см. `.env.example` | шлюз и модель (`z-ai/glm-5.3-flash`) |
 | `LLM_MAX_TOTAL_TOKENS` | `200000` в `.env.example` | потолок токенов на одну сводку |
+| `LLM_VISION_MODEL` | `qwen/qwen3-vl-30b-a3b-instruct` | распознавание сканов PDF аналитики банка |
 | `LLM_CACHE_SECONDS` | `86400` | сколько хранить ответ модели на одинаковый запрос; `0` — не кэшировать |
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_REASONING_EFFORT`, `LLM_SCHEMA_REPAIRS` | см. `backend/agent/README.md` | тонкая настройка шлюза |
 | `NEWS_WARMUP_ENABLED` | `false` | worker держит свежими все темы компаний; `false` — для показа живого поиска |
@@ -440,16 +443,23 @@ nginx/             proxy и статика
 Для отдельной проверки лендинга: Node 24.15+, `cd landing && pnpm install --frozen-lockfile && pnpm check`
 (pnpm 11.25.0).
 
-Для подготовки поиска разместите полные постраничные TXT рядом с PDF в
-`data/raw/analyzy-alfa` и выполните в настроенном Python-окружении:
+**Аналитика Альфа-Банка.** Девять PDF из папки «Аналитические материалы» кейса положите
+в `data/raw/analyzy-alfa` как есть: команда сверяет их SHA-256 с реестром
+`backend/agent/bank_search/documents.json`. PDF — сканы без текстового слоя, поэтому
+подготовка один раз распознаёт страницы разрешённой моделью Qwen3-VL через шлюз кейса
+(нужен `LLM_API_KEY`; 64 страницы — около 15 минут и 10 ₽), кладёт TXT рядом с PDF,
+скачивает локальные модели поиска и строит индекс:
 
 ```bash
-python backend/manage.py prepare_bank_search --download-models \
+docker compose --profile tools run --rm bank-search
+# или в настроенном Python-окружении:
+python backend/manage.py prepare_bank_search --transcribe --download-models \
   --materials data/raw/analyzy-alfa --output data/processed/bank-search
 ```
 
-При повторной подготовке с имеющимися моделями уберите `--download-models`.
-Модели и исходные материалы хранятся отдельно от Git.
+Уже распознанные PDF повторно не распознаются, скачанные модели не перекачиваются.
+Материалы, расшифровки и модели хранятся отдельно от Git. Без индекса сводки готовятся,
+но без цитат банка — это видно на дашборде качества.
 
 Нативная реклама банковских продуктов в сводке подбирается кодом по каталогу, а не
 моделью — см. «Нативная реклама» в разделе «ИИ-агент».

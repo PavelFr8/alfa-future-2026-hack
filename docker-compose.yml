@@ -77,6 +77,22 @@ services:
       start_period: 180s
     restart: unless-stopped
 
+  # Разовая подготовка поиска по аналитике банка, когда PDF кейса лежат в data/raw/analyzy-alfa:
+  # docker compose --profile tools run --rm bank-search
+  bank-search:
+    <<: *backend
+    profiles: ["tools"]
+    # Пишет TXT и индекс в папки хоста; от пользователя app на Linux-хосте это не выйдет.
+    user: root
+    environment:
+      BANK_MATERIALS_DIR: /app/bank-materials
+      BANK_SEARCH_DIR: /app/bank-search
+    volumes:
+      - ./data/raw/analyzy-alfa:/app/bank-materials
+      - ./data/processed/bank-search:/app/bank-search
+    command: ["python", "manage.py", "prepare_bank_search", "--transcribe", "--download-models"]
+    restart: "no"
+
   nginx:
     build:
       context: .

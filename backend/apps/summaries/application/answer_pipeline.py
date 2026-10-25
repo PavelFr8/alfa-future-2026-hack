@@ -11,6 +11,9 @@ from .summary_pipeline import source_payload
 
 HISTORY_LIMIT = 10
 LOOKUP_LIMIT = 5
+# Клиент видит шаг «Ищу свежие новости» и готов подождать. За обычные 8 секунд новая тема
+# не всегда успевает загрузиться, и ответ говорил бы «свежих новостей не нашлось».
+LOOKUP_WAIT_SECONDS = 25
 
 
 def message_payload(message: Message) -> dict:
@@ -36,7 +39,12 @@ class ParserLookup:
         self.found: dict[str, BriefArticle] = {}
 
     def search(self, text: str) -> list[BriefEvent]:
-        query = SearchQuery(keywords=(text,), limit=LOOKUP_LIMIT, caller=self._caller)
+        query = SearchQuery(
+            keywords=(text,),
+            limit=LOOKUP_LIMIT,
+            caller=self._caller,
+            wait_seconds=LOOKUP_WAIT_SECONDS,
+        )
         events = []
         for story in self._parser.search.search(query).articles:
             article = BriefArticle(

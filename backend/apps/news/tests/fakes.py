@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from concurrent.futures import Executor, Future
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import quote
@@ -40,18 +41,19 @@ def raw_article(
 
 
 class FakeNewsSource:
-    """Отдаёт заранее заданные статьи по запросу и запоминает, о чём его спрашивали."""
+    """Отдаёт заранее заданные статьи по запросу одной страницей и запоминает,
+    о чём его спрашивали."""
 
     def __init__(self) -> None:
         self.articles: dict[str, list[RawArticle]] = {}
         self.failing_queries: set[str] = set()
         self.calls: list[tuple[str, date, date]] = []
 
-    def search(self, query: str, date_from: date, date_to: date) -> list[RawArticle]:
+    def pages(self, query: str, date_from: date, date_to: date) -> Iterator[list[RawArticle]]:
         self.calls.append((query, date_from, date_to))
         if query in self.failing_queries:
             raise SourceError(f"источник недоступен для «{query}»")
-        return list(self.articles.get(query, []))
+        yield list(self.articles.get(query, []))
 
 
 class FakeFetcher:
@@ -85,7 +87,7 @@ class StalledExecutor(Executor):
 class CrashingSource:
     """Источник, который падает не так, как положено источнику: не SourceError."""
 
-    def search(self, query: str, date_from: date, date_to: date) -> list[RawArticle]:
+    def pages(self, query: str, date_from: date, date_to: date) -> Iterator[list[RawArticle]]:
         raise RuntimeError("парсер ленты упал")
 
 

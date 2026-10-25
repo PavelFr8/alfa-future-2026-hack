@@ -2,11 +2,17 @@ import pytest
 
 from apps.companies.domain import CompanyProfile, CounterpartyLink, CounterpartyRole
 from apps.news.domain.catalog import (
+    INDUSTRIES,
+    MACRO_TOPICS,
+    catalog_industry,
     derive_topics,
     describe_reason,
     industry_topic,
     keyword_topic,
+    known_topic,
+    region_topic,
     topic_by_id,
+    trade_topic,
 )
 
 
@@ -34,7 +40,7 @@ def topics_of(profile: CompanyProfile) -> dict:
 
 
 def link(company_id: str, okved_code: str, amount: int) -> CounterpartyLink:
-    return CounterpartyLink(company_id, CounterpartyRole.SUPPLIER, amount, okved_code, "")
+    return CounterpartyLink(company_id, CounterpartyRole.PAYEE, amount, okved_code, "")
 
 
 def test_industry_topic_prefers_okved_group_over_division():
@@ -114,7 +120,7 @@ def test_counterparty_industries_are_added_once_and_skip_own_industry():
 
     topics = topics_of(profile)
 
-    assert topics["industry:trucking"].matched_by == ("контрагент U_4 (supplier), ОКВЭД 49.41.2",)
+    assert topics["industry:trucking"].matched_by == ("контрагент U_4 (payee), ОКВЭД 49.41.2",)
     assert "industry:construction" in topics
     assert "industry:it" not in topics
 
@@ -151,11 +157,116 @@ def test_topic_by_id_knows_macro_and_industry_topics():
         ("AMOUNT_WORKERS_FNS_GRADATION=101-250", "Численность персонала: 101–250"),
         ("REGION=Свердловская область", "Регион работы: Свердловская область"),
         ("все компании", "Важно для любого бизнеса"),
-        ("контрагент U_107247 (supplier), ОКВЭД 53.20.3", "Отрасль крупного поставщика"),
-        ("контрагент U_58918 (customer), ОКВЭД 81.10", "Отрасль крупного покупателя"),
+        ("контрагент U_107247 (payee), ОКВЭД 53.20.3", "Отрасль крупного получателя платежей"),
+        ("контрагент U_58918 (payer), ОКВЭД 81.10", "Отрасль крупного плательщика"),
+        (
+            "наблюдаемый out поток: ОКВЭД 41, доля 0.1234 от всего потока без самопереводов",
+            "Отрасль получателей платежей: 12% исходящих платежей",
+        ),
+        (
+            "наблюдаемый in поток: ОКВЭД 46, доля 0.0040 от всего потока без самопереводов",
+            "Отрасль плательщиков: меньше 1% входящих платежей",
+        ),
         ("keywords=цены на медь", "Запрос: цены на медь"),
         ("что-то новое", "что-то новое"),
     ],
 )
 def test_describe_reason_explains_dataset_codes_in_plain_words(reason, text):
     assert describe_reason(reason) == text
+
+
+def test_exposure_uses_full_denominator_and_ignores_unprofiled_bucket():
+    def profile(share):
+        return make_profile(
+            snapshot_id="s1",
+            sector_exposure=(
+                {"direction": "out", "okved2": "41", "share": str(share)},
+                {"direction": "out", "okved2": "__UNPROFILED__", "share": str(1 - share)},
+            ),
+        )
+
+    low = topics_of(profile(0.1))
+    high = topics_of(profile(0.9))
+    assert low["industry:construction"].weight < high["industry:construction"].weight
+    assert all("UNPROFILED" not in key for key in low)
+    assert "от всего потока" in low["industry:construction"].matched_by[0]
+
+
+def test_counterparty_industry_known_only_by_code_is_not_searched():
+    by_payments = make_profile(
+        snapshot_id="s1", sector_exposure=({"direction": "out", "okved2": "09", "share": "0.5"},)
+    )
+    by_links = make_profile(counterparties=(link("U_9", "99.00", 1_000_000),))
+
+    for profile in (by_payments, by_links):
+        assert [topic for topic in topics_of(profile) if topic.startswith("industry:okved")] == []
+
+
+@pytest.mark.parametrize(
+    ("okved_code", "topic_id"),
+    [
+        ("10.71.1", "industry:bakery"),
+        ("10.11", "industry:food"),
+        ("07.29.41", "industry:gold"),
+        ("47.71", "industry:apparel_retail"),
+        ("47.11", "industry:retail"),
+        ("28.92", "industry:mining_machinery"),
+        ("32.50", "industry:medical_devices"),
+        ("90.01", "industry:performing_arts"),
+    ],
+)
+def test_industry_is_found_by_the_most_precise_okved_key(okved_code, topic_id):
+    assert industry_topic(okved_code, "").id == topic_id
+
+
+def test_every_catalog_topic_knows_how_to_recognise_its_news_by_title():
+    industries = [catalog_industry(okved_code) for okved_code in INDUSTRIES]
+    topics = [*MACRO_TOPICS.values(), *industries]
+
+    assert len({topic.id for topic in industries}) == len(INDUSTRIES)
+    assert all(topic.queries and topic.title_words for topic in topics)
+    assert topic_by_id("industry:bakery").title_words == catalog_industry("10.71").title_words
+
+
+@pytest.mark.parametrize(
+    ("title", "about"),
+    [
+        ("ЦБ сохранил ключевую ставку 14%", True),
+        ("Банк России оставил ставку без изменений", True),
+        ("Ozon запустил доставку за час", False),  # «ставк» внутри «доставку» не считается
+        ("Губернатор поздравил пищевиков", False),
+    ],
+)
+def test_title_is_about_a_topic_only_if_a_topic_word_starts_one_of_its_words(title, about):
+    assert MACRO_TOPICS["macro:key_rate"].covers(title) is about
+
+
+def test_topic_without_title_words_takes_everything_the_source_found():
+    assert keyword_topic("экспорт сахара").covers("Любой заголовок") is True
+
+
+@pytest.mark.parametrize(
+    ("topic", "title", "about"),
+    [
+        (trade_topic("КИТАЙ"), "Китайские производители снизили цены", True),
+        (trade_topic("ЛИТВА"), "Литовские порты потеряли транзит", True),
+        (trade_topic("ЛИТВА"), "В Молдавии фермеры потребовали ограничить импорт зерна", False),
+        (trade_topic("ТУРЦИЯ"), "Турецкий экспорт вырос на 5%", True),
+        (trade_topic("АВСТРИЯ"), "Австралия подняла пошлины", False),
+        (region_topic("Новосибирская область"), "В Новосибирске открылся завод", True),
+        (region_topic("Омская область"), "Омский НПЗ нарастил переработку", True),
+        (region_topic("Ивановская область"), "Иванов назначен министром", False),
+        (region_topic("Коми (Республика)"), "Комитет Госдумы одобрил закон", False),
+    ],
+)
+def test_country_and_region_are_recognised_in_titles(topic, title, about):
+    assert topic.covers(title) is about
+
+
+def test_saved_country_and_region_topics_are_restored_from_their_titles():
+    china = trade_topic("КИТАЙ")
+    moscow = region_topic("Москва")
+
+    assert known_topic(china.id, "trade", china.title) == china
+    assert known_topic(moscow.id, "region", moscow.title) == moscow
+    assert known_topic("query:сахар-1", "query", "сахар") is None

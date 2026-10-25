@@ -19,6 +19,10 @@ class ImportReport:
 
 def import_dataset(companies_csv: Path, payments_csv: Path | None, top_n: int = 3) -> ImportReport:
     """Полностью заменяет компании и их контрагентов данными из CSV кейса."""
+    from apps.datasets.context import active_snapshot
+
+    if active_snapshot():
+        raise ValueError("Активен аудированный срез: используйте import_audited_dataset.")
     records, ambiguous_ids = without_ambiguous_ids(parse_companies(read_csv(companies_csv)))
     okved_by_company = {record.id: (record.okved_code, record.okved_name) for record in records}
     links = []
@@ -56,14 +60,59 @@ def import_dataset(companies_csv: Path, payments_csv: Path | None, top_n: int = 
     )
 
 
-def get_profile(company_id: str) -> CompanyProfile | None:
+def get_profile(company_id: str, *, snapshot=None) -> CompanyProfile | None:
+    from apps.datasets.models import DatasetState, RawCompany, RegistryEntry
+    from apps.payments.models import CompanyStats, SectorExposure
+
+    if snapshot is None:
+        state = DatasetState.objects.select_related("active").filter(pk=1).first()
+        snapshot = state.active if state and state.active_id else None
+    if snapshot:
+        if not RegistryEntry.objects.filter(
+            snapshot=snapshot, external_id=company_id, status="profiled"
+        ).exists():
+            return None
+        row = RawCompany.objects.filter(source__snapshot=snapshot, external_id=company_id).first()
+        if row is None:
+            return None
+        record = next(parse_companies([row.values]))
+        company = Company(**{**asdict(record), "trade_countries": list(record.trade_countries)})
+        stats = CompanyStats.objects.get(snapshot=snapshot, company_id=company_id)
+        exposure = tuple(
+            {"direction": x.direction, "okved2": x.okved2, "share": str(x.share)}
+            for x in SectorExposure.objects.filter(snapshot=snapshot, company_id=company_id)
+        )
+        from apps.payments.services import snapshot_counterparties
+
+        return to_profile(
+            company,
+            stats=stats,
+            exposure=exposure,
+            links=snapshot_counterparties(company_id, snapshot),
+        )
     company = Company.objects.prefetch_related("counterparties").filter(pk=company_id).first()
     return to_profile(company) if company else None
 
 
-def to_profile(company: Company) -> CompanyProfile:
+def to_profile(company: Company, *, stats=None, exposure=(), links=None) -> CompanyProfile:
     return CompanyProfile(
         id=company.id,
+        group_id=company.group_id,
+        snapshot_id=stats.snapshot_id if stats else None,
+        group_status=stats.group_status if stats else "unknown_missing_data",
+        sector_exposure=exposure,
+        data_quality={
+            "revenue_missing": company.revenue is None,
+            "fts_country_without_flag": bool(company.trade_countries)
+            and company.has_foreign_trade is False,
+            "fts_flag_without_country": company.has_foreign_trade is True
+            and not company.trade_countries,
+            "employee_source_conflict": bool(
+                company.workers_fns
+                and company.workers_spark
+                and company.workers_fns != company.workers_spark
+            ),
+        },
         okved_code=company.okved_code,
         okved_name=company.okved_name,
         region=company.region,
@@ -84,6 +133,6 @@ def to_profile(company: Company) -> CompanyProfile:
                 okved_code=counterparty.okved_code,
                 okved_name=counterparty.okved_name,
             )
-            for counterparty in company.counterparties.all()
+            for counterparty in (company.counterparties.all() if links is None else links)
         ),
     )

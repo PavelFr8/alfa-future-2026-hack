@@ -96,6 +96,15 @@
   margin-top: -14px;
 }
 
+/* Вступление ИИ-агента: связный абзац перед списками. */
+.report__overview {
+  max-width: 68ch;
+  margin-top: -6px;
+  font-size: 17px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
 .report__section {
   display: grid;
   gap: 14px;

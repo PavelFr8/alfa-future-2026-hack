@@ -69,6 +69,12 @@ export function chainElapsed(chain, now = Date.now()) {
   return (chain.finishedAt ?? now) - chain.startedAt;
 }
 
+// Пока работа идёт, на виду только последние шаги, а выполненные раньше свёрнуты:
+// цепочка не уходит ниже экрана, сколько бы шагов ни сделал агент.
+export function foldedSteps(chain, visible) {
+  return chain.status === 'running' ? Math.max(0, chain.steps.length - visible) : 0;
+}
+
 export function currentStep(chain) {
   return chain.steps.find((step) => step.status === 'running') ?? null;
 }

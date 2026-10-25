@@ -49,7 +49,9 @@ class ArticleEnricher:
         Article.objects.filter(pk=article_id).update(
             url=fetched.url,
             text=fetched.text or "",
-            lead=make_lead(fetched.text),
+            # Анонс из выдачи не трогаем: карточка события не должна меняться оттого, что
+            # скачался текст, а первая строка страницы бывает мусором вроде «.».
+            lead=article.lead or make_lead(fetched.text),
             enrich_status=EnrichStatus.DONE if fetched.text else EnrichStatus.NO_TEXT,
             enrich_attempts=article.enrich_attempts + 1,
             enrich_error="",

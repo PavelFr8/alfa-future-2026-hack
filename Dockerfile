@@ -8,6 +8,7 @@ COPY requirements.txt /app/requirements.txt
 RUN python -m pip install -r requirements.txt \
     && groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home app
+RUN mkdir -p /app/reports && chown app:app /app/reports
 COPY --chown=app:app backend/ /app/
 COPY --chmod=755 entrypoint.sh /app/entrypoint.sh
 USER app

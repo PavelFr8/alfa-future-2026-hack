@@ -4,7 +4,7 @@
 import { eventLanes } from '../chart-math.js';
 import { barList, chartCard, markerIcon, shareBar, statTile, timelineChart } from '../charts.js';
 import { h } from '../dom.js';
-import { count, formatDay, formatNumber } from '../format.js';
+import { count, formatDay, formatNumber, formatWeekdayDay } from '../format.js';
 import { icon } from '../icons.js';
 
 const TOPICS_SHOWN = 8;
@@ -65,15 +65,20 @@ function timelineCard(result) {
   const peak = values.indexOf(Math.max(...values));
   const { complete_from: completeFrom } = result.coverage;
   const partialBefore = Math.max(0, days.indexOf(completeFrom));
-  const legend = h('div', { class: 'chart-card__footer' },
-    h('ul', { class: 'chart-legend' },
-      h('li', {}, markerIcon('risk'), 'Риск'),
-      h('li', {}, markerIcon('opportunity'), 'Возможность'),
-      h('li', { class: 'chart-legend__note' }, 'дни ключевых событий')),
-    partialBefore
-      ? h('p', { class: 'chart-card__more' },
-        `До ${formatDay(completeFrom)} данные неполные: по самым обсуждаемым темам поиск берёт 200 самых свежих статей.`)
-      : null);
+  const hasEvents = lanes.risk.length + lanes.opportunity.length > 0;
+  const legend = hasEvents || partialBefore
+    ? h('div', { class: 'chart-card__footer' },
+      hasEvents
+        ? h('ul', { class: 'chart-legend' },
+          h('li', {}, markerIcon('risk'), 'Риск'),
+          h('li', {}, markerIcon('opportunity'), 'Возможность'),
+          h('li', { class: 'chart-legend__note' }, 'дни ключевых событий'))
+        : null,
+      partialBefore
+        ? h('p', { class: 'chart-card__more' },
+          `До ${formatDay(completeFrom)} столбцы бледнее: по самым обсуждаемым темам поиск берёт 200 свежих статей, и эти дни посчитаны не полностью.`)
+        : null)
+    : null;
   return chartCard({
     title: 'Публикации по дням',
     note: `Больше всего — ${formatDay(days[peak])}: ${count(values[peak], 'статья', 'статьи', 'статей')}`,
@@ -90,12 +95,12 @@ function timelineCard(result) {
   });
 }
 
-// Подсказка к дню: сначала число, потом дата и события этого дня.
+// Подсказка к дню: сначала число, потом день недели с датой и события этого дня.
 function dayDetails(day, articles, events) {
   const shown = events.slice(0, TOOLTIP_EVENTS);
   return h('div', {},
     h('p', { class: 'chart-tooltip__value' }, count(articles, 'статья', 'статьи', 'статей')),
-    h('p', { class: 'chart-tooltip__label' }, formatDay(day)),
+    h('p', { class: 'chart-tooltip__label' }, formatWeekdayDay(day)),
     shown.length
       ? h('ul', { class: 'chart-tooltip__events' }, shown.map((event) =>
         h('li', { class: 'chart-tooltip__event' }, impactMark(event.impact), h('span', {}, event.title))))

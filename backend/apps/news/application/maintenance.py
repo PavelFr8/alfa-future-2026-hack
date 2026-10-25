@@ -7,8 +7,9 @@ from django.db.models import Max, Q
 
 from ..config import ParserSettings
 from ..domain.articles import EnrichStatus
+from ..domain.catalog import known_topic
 from ..domain.topics import TopicKind
-from ..models import Article, ToolCall, Topic
+from ..models import Article, ArticleTopic, ToolCall, Topic
 
 # Тема по ключевым словам нужна, пока её спрашивают; через неделю тишины её можно забыть.
 UNUSED_KEYWORD_TOPIC_AGE = timedelta(days=7)
@@ -20,6 +21,7 @@ class CleanupReport:
     articles: int
     keyword_topics: int
     tool_calls: int
+    off_topic_links: int
 
 
 @dataclass(frozen=True)
@@ -53,7 +55,26 @@ def clean_up(now: datetime, retention_days: int) -> CleanupReport:
         articles=articles.get("news.Article", 0),
         keyword_topics=topics.get("news.Topic", 0),
         tool_calls=calls.get("news.ToolCall", 0),
+        off_topic_links=_unlink_off_topic_articles(),
     )
+
+
+def _unlink_off_topic_articles() -> int:
+    """Снимает с тем статьи, заголовок которых не про тему: их сохранили до того, как у тем
+    появились слова для проверки заголовка (TopicSpec.covers), или словарь с тех пор уточнили."""
+    removed = 0
+    for topic_id, kind, title in Topic.objects.values_list("pk", "kind", "title"):
+        spec = known_topic(topic_id, kind, title)
+        if spec is None or not spec.title_words:
+            continue
+        links = ArticleTopic.objects.filter(topic_id=topic_id)
+        off_topic = [
+            link_id
+            for link_id, article_title in links.values_list("pk", "article__title")
+            if not spec.covers(article_title)
+        ]
+        removed += ArticleTopic.objects.filter(pk__in=off_topic).delete()[0]
+    return removed
 
 
 def collect_status(

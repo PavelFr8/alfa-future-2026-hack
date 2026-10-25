@@ -11,6 +11,8 @@ x-backend: &backend
 services:
   db:
     image: postgres:17-bookworm
+    # У каждого процесса backend и worker свой пул до DB_POOL_SIZE соединений.
+    command: ["postgres", "-c", "max_connections=200"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Copy .env.example to .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
@@ -35,6 +37,10 @@ services:
 
   backend:
     <<: *backend
+    environment:
+      ANALYSIS_REPORTS_DIR: /app/reports
+    volumes:
+      - analysis_reports:/app/reports
     command: ["sh", "-c", "exec uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers $${WEB_CONCURRENCY:-1} --no-proxy-headers"]
     depends_on:
       migrate:
@@ -80,3 +86,4 @@ services:
 
 volumes:
   postgres_data:
+  analysis_reports:

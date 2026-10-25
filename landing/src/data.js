@@ -1,6 +1,11 @@
 export const TEAM = Object.freeze({
   name: 'Весьма крутые парни',
-  members: ['Терещенко Савелий', 'Кудинов Павел', 'Леваненко-Каширский Матвей', 'Евгений Марков']
+  members: [
+    { name: 'Терещенко Савелий', role: 'Frontend' },
+    { name: 'Кудинов Павел', role: 'ML/DS Engineer · Backend' },
+    { name: 'Леваненко-Каширский Матвей', role: 'DevOps · Backend · Системный архитектор' },
+    { name: 'Марков Евгений', role: 'ML/DS Engineer' }
+  ]
 });
 export const BANK = Object.freeze({ name: 'Павел', balance: '67 000,00', card: '0000' });
 

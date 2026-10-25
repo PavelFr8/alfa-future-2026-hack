@@ -13,6 +13,7 @@ from ..domain.articles import RawArticle, article_id, make_lead, story_id
 from ..domain.dedup import STORY_WINDOW, ClusterIndex, title_tokens
 from ..domain.topics import Freshness, TopicSpec, freshness
 from ..models import Article, ArticleTopic, Topic
+from .executors import release_connection
 from .ports import Clock, NewsSource, SourceError
 
 logger = logging.getLogger(__name__)
@@ -63,8 +64,7 @@ class TopicRefresher:
             return RefreshOutcome(spec.id, RefreshStatus.BUSY)
 
         try:
-            found, errors = self._search(spec, self._start_date(topic, now), now.date())
-            created = self._save_articles(spec.id, found, now) if found else 0
+            found, created, errors = self._load(spec, self._start_date(topic, now), now)
         except Exception:
             # Неожиданная ошибка не должна держать тему «занятой» до конца аренды.
             Topic.objects.filter(pk=spec.id).update(refreshing_until=None)
@@ -79,7 +79,7 @@ class TopicRefresher:
         Topic.objects.filter(pk=spec.id).update(
             fetched_at=now, refreshing_until=None, last_error=error
         )
-        logger.info("Тема %s: найдено %d, новых %d", spec.id, len(found), created)
+        logger.info("Тема %s: найдено %d, новых %d", spec.id, found, created)
         return RefreshOutcome(spec.id, RefreshStatus.REFRESHED, new_articles=created)
 
     def _claim(self, topic_id: str, now: datetime) -> bool:
@@ -97,16 +97,34 @@ class TopicRefresher:
             return window_start
         return max(window_start, (topic.fetched_at - RELOAD_OVERLAP).date())
 
-    def _search(
-        self, spec: TopicSpec, date_from: date, date_to: date
-    ) -> tuple[list[RawArticle], list[str]]:
-        found, errors = [], []
+    def _load(self, spec: TopicSpec, date_from: date, now: datetime) -> tuple[int, int, list[str]]:
+        """Сохраняет выдачу страницу за страницей: пока листаются старые страницы, свежие
+        статьи уже в базе, и поиск, которому некогда ждать, их видит. В тему попадают только
+        заметки, заголовок которых про неё (TopicSpec.covers).
+
+        Возвращает, сколько статей про тему нашлось, сколько из них новых, и ошибки запросов.
+        """
+        found = created = 0
+        errors = []
         for query in spec.queries:
             try:
-                found += self._source.search(query, date_from, date_to)
+                release_connection()
+                for page in self._source.pages(query, date_from, now.date()):
+                    about_topic = [raw for raw in page if spec.covers(raw.title)]
+                    found += len(about_topic)
+                    if about_topic:
+                        created += self._save_articles(spec.id, about_topic, now)
+                    # Глубокие страницы ждут, пока пройдут первые страницы других тем: аренда
+                    # не должна истечь посреди загрузки, иначе тему возьмёт второй процесс.
+                    self._extend_lease(spec.id)
+                    release_connection()
             except SourceError as error:
                 errors.append(str(error))
-        return found, errors
+        return found, created, errors
+
+    def _extend_lease(self, topic_id: str) -> None:
+        lease_until = self._clock.now() + self._settings.refresh_lease
+        Topic.objects.filter(pk=topic_id).update(refreshing_until=lease_until)
 
     def _save_articles(self, topic_id: str, found: list[RawArticle], now: datetime) -> int:
         by_id: dict[str, RawArticle] = {}

@@ -38,6 +38,18 @@ def test_enrichment_saves_original_link_text_and_lead(news, fetcher):
     assert article.enriched_at == NOW
 
 
+def test_lead_from_search_results_is_kept_when_the_text_arrives(news, fetcher):
+    article = make_article()
+    Article.objects.filter(pk=article.pk).update(lead="Банк России сохранил ставку 14%.")
+    fetcher.pages[LINK] = FetchedArticle("https://www.interfax.ru/1", ".\nТекст статьи.")
+
+    news.enricher.enrich_pending(batch_size=5)
+
+    article.refresh_from_db()
+    assert article.lead == "Банк России сохранил ставку 14%."
+    assert article.text == ".\nТекст статьи."
+
+
 def test_page_without_text_still_keeps_original_link(news, fetcher):
     article = make_article()
     fetcher.pages[LINK] = FetchedArticle("https://www.interfax.ru/1", None)

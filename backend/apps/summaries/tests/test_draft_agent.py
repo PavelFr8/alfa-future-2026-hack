@@ -45,6 +45,7 @@ def event(event_id: str, title: str, topic: BriefTopic, score: float = 1.0) -> B
 
 def brief(role: Role, *events: BriefEvent) -> Brief:
     return Brief(
+        company_id="U_1",
         company_title="Сеть магазинов одежды",
         industry="Торговля розничная одеждой",
         region="Москва",

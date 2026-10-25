@@ -8,6 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import ClientAccount, Role
+from apps.summaries.application.runs import close_if_abandoned
 from apps.summaries.models import Message, Run, RunEvent, Summary
 
 pytestmark = pytest.mark.django_db
@@ -192,6 +193,22 @@ def test_stalled_run_is_closed_with_an_error(client_api, client_user, runner, mo
     assert events[-1][0] == "error"
     run.refresh_from_db()
     assert run.status == Run.Status.FAILED
+
+
+def test_run_waiting_in_queue_gets_half_an_hour_before_it_is_closed(client_user):
+    summary = Summary.objects.create(user=client_user, company_id="U_1", role="cfo")
+    run = Run.objects.create(
+        user=client_user, summary=summary, kind="summary", request_id=uuid.uuid4()
+    )
+    waiting = RunEvent.objects.create(
+        run=run, seq=1, kind="step", data={"id": "queue", "status": "running"}
+    )
+
+    RunEvent.objects.filter(pk=waiting.pk).update(created_at=timezone.now() - timedelta(minutes=10))
+    assert close_if_abandoned(run.pk) is None
+
+    RunEvent.objects.filter(pk=waiting.pk).update(created_at=timezone.now() - timedelta(minutes=31))
+    assert close_if_abandoned(run.pk).kind == "error"
 
 
 def test_cancelled_run_without_final_event_is_closed(client_api, client_user, runner, monkeypatch):

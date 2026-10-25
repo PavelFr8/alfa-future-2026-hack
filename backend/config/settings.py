@@ -27,6 +27,9 @@ INSTALLED_APPS = [
     "apps.companies",
     "apps.news",
     "apps.summaries",
+    "apps.analysis",
+    "apps.datasets",
+    "apps.payments",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -71,9 +74,30 @@ else:
             "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
             "PORT": os.environ.get("POSTGRES_PORT", "5432"),
             "CONN_MAX_AGE": 0,
-            "OPTIONS": {"connect_timeout": 5},
+            "OPTIONS": {
+                "connect_timeout": 5,
+                # Пул: поток берёт соединение на время работы с базой и возвращает, а не
+                # открывает новое. Размер — на процесс: потоки загрузки тем, сводок, запросов.
+                "pool": {
+                    "min_size": 2,
+                    "max_size": int(os.environ.get("DB_POOL_SIZE", "60")),
+                    "timeout": 10,
+                },
+            },
         }
     }
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    # Ответы модели: тот же запрос получает тот же ответ, и одинаковый бриф даёт одинаковую
+    # сводку. Кэш в памяти процесса; при нескольких процессах подключите общий (Redis, база).
+    # LLM_CACHE_SECONDS=0 — не кэшировать.
+    "llm": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "llm-replies",
+        "TIMEOUT": int(os.environ.get("LLM_CACHE_SECONDS", str(24 * 60 * 60))),
+        "OPTIONS": {"MAX_ENTRIES": 5000},
+    },
+}
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -145,6 +169,9 @@ LOGGING = {
     "loggers": {
         "httpx": {"level": "WARNING"},
         "httpcore": {"level": "WARNING"},
+        # На каждую страницу без текста trafilatura пишет «discarding data»; итог загрузки
+        # статьи парсер записывает сам.
+        "trafilatura": {"level": "ERROR"},
     },
 }
 
@@ -166,3 +193,8 @@ NEWS = {
     "TIMEZONE": os.environ.get("NEWS_TIMEZONE", "Europe/Moscow"),
     "RETENTION_DAYS": int(os.environ.get("NEWS_RETENTION_DAYS", "90")),
 }
+
+# Named Docker volume; local runs save bundles under artifacts/reports.
+ANALYSIS_REPORTS_DIR = Path(
+    os.environ.get("ANALYSIS_REPORTS_DIR", str(BASE_DIR.parent / "artifacts" / "reports"))
+)

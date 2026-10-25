@@ -3,7 +3,8 @@
 from dataclasses import asdict
 from decimal import Decimal
 
-from apps.companies.services import get_profile
+from apps.companies.models import Company
+from apps.companies.services import get_profile, industry_position
 from apps.payments.models import CompanyStats, GroupStats, SectorExposure
 
 from .models import DatasetState, RawCompany, RegistryEntry
@@ -211,6 +212,36 @@ def get_company_context(company_id):
         unavailable["is_large_group"] = "group_data_incomplete"
     company["unavailable_fields"] = unavailable
 
+    # Make the already loaded top counterparties and sector exposures citable.
+    # Previously these arrays were omitted from model context or had no allowed
+    # company_fields, so the analyst could only ask for data we already possess.
+    for collection, fields in (
+        ("counterparties", ("company_id", "role", "amount", "okved_code", "okved_name")),
+        ("sector_exposure", ("direction", "okved2", "amount", "share", "denominator")),
+    ):
+        counts = {}
+        for index, row in enumerate(company.get(collection, [])):
+            side = row.get("role", row.get("direction"))
+            counts[side] = counts.get(side, 0) + 1
+            if counts[side] > 3:
+                continue
+            for field in fields:
+                value = row.get(field)
+                if value is None or value == "":
+                    continue
+                evidence[f"{collection}.{index}.{field}"] = {
+                    "value": value,
+                    **provenance,
+                    "source": "observed_counterparties"
+                    if collection == "counterparties"
+                    else "sector_exposure",
+                    "period": company.get("period"),
+                    "unit": "RUB" if field == "amount" else "ratio" if field == "share" else None,
+                    "limitation": (
+                        "Наблюдаемая связь; роль payer/payee не означает покупку/поставку."
+                    ),
+                }
+
     # Optional evidence metadata is omitted, while factual nulls keep their meaning.
     def compact(value):
         if isinstance(value, dict):
@@ -219,6 +250,10 @@ def get_company_context(company_id):
 
     company["company_evidence"] = compact(evidence)
     company["limitations"] = limitations
+    # Положение в отрасли — среди компаний того же ОКВЭД в данных кейса, а не доля рынка.
+    record = Company.objects.filter(pk=company_id).first()
+    position = industry_position(record) if record else None
+    company["industry_position"] = asdict(position) if position else None
     return company
 
 

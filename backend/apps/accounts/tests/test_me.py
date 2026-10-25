@@ -27,7 +27,15 @@ def test_me_describes_company_from_dataset(client_api, sample_companies):
         "okved_code": "46.34",
         "region": "Москва",
         "city": "г. Москва",
-        "is_large": True,
+        "scale": {
+            "group_revenue": 44_400_000_000,
+            "group_members": 1,
+            "group_is_large": True,
+            "revenue": 44_400_000_000,
+            "share_of_group": 1.0,
+        },
+        # В тестовых данных пять компаний: для места в отрасли их слишком мало.
+        "position": None,
         "loaded": True,
     }
 

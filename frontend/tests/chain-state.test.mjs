@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { applyEvent, createChain, foldedSteps, fromSnapshot, stepElapsed } from '../src/chain-state.js';
+import { applyEvent, chainElapsed, createChain, foldedSteps, fromSnapshot, stepElapsed } from '../src/chain-state.js';
 
 function play(...events) {
   return events.reduce((chain, [event, now]) => applyEvent(chain, event, now), createChain());
@@ -84,6 +84,26 @@ test('snapshot from history becomes a finished chain', () => {
   assert.equal(chain.status, 'done');
   assert.equal(chain.durationMs, 41000);
   assert.equal(chain.steps[0].title, 'Найдено 164 статьи');
+});
+
+test('replaying events after refresh keeps server start and finish times', () => {
+  const start = Date.parse('2026-10-24T10:00:00Z');
+  const chain = play(
+    [{type: 'started', data: {run_id: 'run_1', started_at: '2026-10-24T10:00:00Z', emitted_at: '2026-10-24T10:00:00Z'}}, start + 120000],
+    [{type: 'step', data: {id: 'expert', status: 'running', emitted_at: '2026-10-24T10:00:05Z'}}, start + 120100],
+    [{type: 'result', data: {emitted_at: '2026-10-24T10:01:30Z'}}, start + 121000],
+  );
+  assert.equal(chain.startedAt, start);
+  assert.equal(chain.finishedAt - chain.startedAt, 90000);
+  assert.equal(chain.steps[0].startedAt, start + 5000);
+});
+
+test('running snapshot continues elapsed time instead of restarting at zero', () => {
+  const start = Date.parse('2026-10-24T10:00:00Z');
+  const chain = fromSnapshot({run_id: 'run_1', status: 'running', started_at: '2026-10-24T10:00:00Z', finished_at: null, duration_ms: null, steps: []});
+  assert.equal(chain.startedAt, start);
+  assert.equal(chain.durationMs, null);
+  assert.equal(chainElapsed(chain, start + 75000), 75000);
 });
 
 test('while the agent works only the latest steps stay in view, earlier ones fold away', () => {

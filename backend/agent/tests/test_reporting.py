@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from contextlib import nullcontext
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -82,6 +83,22 @@ def test_quotes_and_dates_rechecked_before_publication():
         publish(report)
 
 
+def test_company_only_finding_must_reference_verified_profile_field():
+    report = analysis()
+    report["facts"] = []
+    report["findings"] = [
+        {
+            "id": "I91",
+            "kind": "risk",
+            "explanation": "Проверить платёжное покрытие",
+            "fact_ids": [],
+            "company_fields": ["invented_metric"],
+        }
+    ]
+    report["recommendations"] = []
+    assert not check_sources(report)["all_supported"]
+
+
 def test_unknown_company_still_gets_complete_document_without_making_up_a_profile():
     class Unknown(FakeTools):
         def company(self, company_id):
@@ -91,7 +108,7 @@ def test_unknown_company_still_gets_complete_document_without_making_up_a_profil
     assert report["final_report"]["ready"]
     assert not report["facts"]
     assert "Достоверных сведений" in report["final_report"]["markdown"]
-    assert "Нет данных" in report["final_report"]["html"]
+    assert not report["final_report"]["synthesis_ready"]
 
 
 def test_publication_network_failure_preserves_approved_recommendations():
@@ -112,21 +129,22 @@ def test_publication_network_failure_preserves_approved_recommendations():
 
 def test_html_is_self_contained_and_escapes_untrusted_source_content():
     report = analysis()
-    report["company"]["region"] = '<img src=x onerror="alert(1)">'
+    report["sources"][0]["title"] = '<img src=x onerror="alert(1)">'
+    report["sources"][0]["text"] = RESEARCH["facts"][0]["evidence"][0]["quote"]
     report["sources"][0]["url"] = "javascript:alert(1)"
     publish(report)
     html = report["final_report"]["html"]
     assert "<img src=x" not in html
     assert "&lt;img" in html
     assert 'href="javascript:' not in html
-    assert 'href="#factcheck"' in html
+    assert 'href="#factcheck"' not in html
 
 
 def test_bundle_contains_all_files_hashes_and_zip_and_refuses_overwrite(tmp_path):
     report = analysis()
     result = save_bundle(report, tmp_path)
     directory = Path(result["directory"])
-    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    manifest = json.loads((directory / "manifest.json").read_text())
     assert {
         "analysis.json",
         "final_report.html",
@@ -154,7 +172,7 @@ def test_saved_report_can_be_published_offline_without_llm(monkeypatch, tmp_path
     call_command("publish_analysis", str(source), offline=True, output_dir=tmp_path / "out")
     html = list((tmp_path / "out").rglob("final_report.html"))
     assert len(html) == 1
-    assert "Фактчек" in html[0].read_text(encoding="utf-8")
+    assert "Фактчек" not in html[0].read_text()
 
 
 def test_invalid_single_editorial_section_does_not_discard_valid_sections():
@@ -195,3 +213,126 @@ def test_stable_activity_claim_is_not_inferred_from_static_payment_aggregates():
     )
     _, checks = approve_narrative(report, text, {"approved_sections": list(NARRATIVE_SECTIONS)})
     assert "unsupported_time_stability_claim" in checks[2]["issues"]
+
+
+def test_company_evidence_cannot_mask_a_broken_news_reference():
+    report = analysis()
+    report["company"]["company_evidence"] = {"has_credit": {"value": True}}
+    report["findings"][0]["fact_ids"] = ["F999"]
+    assert not check_sources(report)["reference_chains_valid"]
+    with pytest.raises(ValueError, match="неподтверждёнными"):
+        publish(report)
+
+
+def test_valid_news_cannot_mask_a_missing_company_field():
+    report = analysis()
+    report["company"]["company_evidence"] = {}
+    assert not check_sources(report)["reference_chains_valid"]
+
+
+def test_rendered_actions_do_not_repeat_editorial_retelling():
+    report = analysis()
+    text = draft(report)
+    text["action_plan"] = {
+        "text": (
+            "Сначала проверить условия кредитов: это позволит уточнить чувствительность к ставке."
+        ),
+        "references": ["R1"],
+    }
+    publish(report, text, {"approved_sections": list(NARRATIVE_SECTIONS)})
+    markdown = report["final_report"]["markdown"]
+    assert ADVICE["recommendations"][0]["action"] not in markdown
+    assert text["action_plan"]["text"] in markdown
+    assert "Ниже приведены одобренные действия" not in markdown
+
+
+def test_publication_does_not_append_findings_or_service_information():
+    report = analysis()
+    report["company"]["company_evidence"] = {"has_credit": {"value": True}}
+    publish(report)
+    markdown = report["final_report"]["markdown"]
+    assert report["findings"][0]["explanation"] not in markdown
+    assert "Основания: Ограничения данных." in markdown
+    assert "Фактчек" not in markdown
+
+
+def test_editorial_claim_catalog_retains_currency_and_period():
+    from agent.reporting import claims_catalog
+
+    report = analysis()
+    report["company"]["company_evidence"] = {
+        "revenue": {"value": 123, "unit": "RUB", "period": "2025"}
+    }
+    assert claims_catalog(report)["C:revenue"] == {"value": 123, "unit": "RUB", "period": "2025"}
+
+
+def test_republication_uses_new_budget_but_preserves_old_usage(monkeypatch, tmp_path):
+    report = analysis()
+    report["trace"] = [report["trace"][0]] * 12
+    source = tmp_path / "saved.json"
+    source.write_text(json.dumps(report))
+    llm = FakeLLM([draft(report), {"approved_sections": list(NARRATIVE_SECTIONS), "issues": []}])
+    runner = Orchestrator(llm, FakeTools(), publish_report=True)
+    monkeypatch.setattr(
+        "apps.analysis.management.commands.publish_analysis.analysis_runner",
+        lambda: nullcontext(runner),
+    )
+    call_command("publish_analysis", str(source), output_dir=tmp_path / "out")
+    saved = json.loads(next((tmp_path / "out").rglob("analysis.json")).read_text())
+    assert saved["publication"]["new_model_calls"] == 2
+    assert saved["publication"]["new_tokens"] == 20
+    assert len(saved["trace"]) == 14
+
+
+def test_grounded_publication_uses_the_same_writer_and_editor():
+    report = analysis()
+    report["pipeline"] = "grounded"
+    report["findings"] = []
+    report["recommendations"] = []
+    prose = draft(report)
+    prose["summary"]["text"] = (
+        "Общая картина требует учитывать профиль компании и неопределённость "
+        "внешних условий вместе, прежде чем принимать управленческое решение."
+    )
+    publish(report, prose, {"approved_sections": list(NARRATIVE_SECTIONS)})
+    assert report["final_report"]["synthesis_ready"]
+    assert report["final_report"]["narrative"] == prose
+    assert prose["summary"]["text"] in report["final_report"]["markdown"]
+
+
+def test_writer_can_return_long_sections_with_distinct_paragraphs():
+    from agent.schemas.outputs import Narrative
+
+    report = analysis()
+    prose = draft(report)
+    first = "Управленческое решение зависит от полноты сведений о компании. " * 35
+    second = "Условия внешних событий требуют отдельной оценки применимости. " * 35
+    prose["summary"]["text"] = first + "\n\n" + second
+    assert Narrative(data=prose).is_valid()
+    publish(report, prose, {"approved_sections": list(NARRATIVE_SECTIONS)})
+    html = report["final_report"]["html"]
+    assert f"<p>{first.strip()}</p>" in html
+    assert f"<p>{second.strip()}</p>" in html
+
+
+def test_service_identifiers_are_rejected_even_when_editor_approves():
+    report = analysis()
+    prose = draft(report)
+    prose["summary"]["text"] = (
+        "Основания F1 и I1 одобрены агентом, поэтому итоговый отчёт готов к публикации."
+    )
+    _, checks = approve_narrative(report, prose, {"approved_sections": list(NARRATIVE_SECTIONS)})
+    assert "service_information_in_prose" in checks[0]["issues"]
+
+
+def test_document_keeps_citation_chain_visible_next_to_interpretation():
+    from agent.reporting import document_sections
+
+    report = analysis()
+    prose = draft(report)
+    prose["news_assessment"]["references"] = [report["findings"][0]["id"]]
+    blocks = document_sections(report, prose, {})
+    news = next(block for block in blocks if block["id"] == "news_assessment")
+    assert news["paragraphs"][0]["references"] == prose["news_assessment"]["references"]
+    assert news["items"]
+    assert any(item["url"] == report["sources"][0]["url"] for item in news["items"])

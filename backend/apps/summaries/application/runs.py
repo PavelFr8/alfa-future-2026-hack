@@ -4,7 +4,7 @@ import logging
 import threading
 import uuid
 from collections.abc import Callable
-from concurrent.futures import Executor
+from concurrent.futures import Executor, Future
 from datetime import timedelta
 from functools import partial
 
@@ -32,6 +32,18 @@ CANCELLED_MESSAGE = "Остановлено по вашей просьбе."
 QUEUE_WORDS = ("запрос", "запроса", "запросов")
 
 Work = Callable[[Run, RunProgress], dict]
+
+
+class RequestConflict(Exception):
+    """The idempotency key already identifies a different operation."""
+
+
+def _same_request(run: Run, kind: str, summary=None, text=None) -> Run:
+    if run.kind != kind or (summary is not None and run.summary_id != summary.pk):
+        raise RequestConflict
+    if text is not None and not run.messages.filter(author=Message.Author.USER, text=text).exists():
+        raise RequestConflict
+    return run
 
 
 class RunQueue:
@@ -64,7 +76,7 @@ class RunQueue:
         try:
             with self._lock:
                 if self._told.pop(run_id, None) is not None:
-                    self._announce(run_id, StepStatus.DONE, "Очередь подошла")
+                    self._announce(run_id, StepStatus.DONE, "Очередь подошла").result()
                 self._announce_places()
             task()
         finally:
@@ -85,14 +97,14 @@ class RunQueue:
             )
             self._announce(run_id, StepStatus.RUNNING, "Жду своей очереди", detail)
 
-    def _announce(self, run_id: str, status: StepStatus, title: str, detail: str = "") -> None:
-        self._announcer.submit(_queue_step, run_id, status, title, detail)
+    def _announce(self, run_id: str, status: StepStatus, title: str, detail: str = "") -> Future:
+        return self._announcer.submit(_queue_step, run_id, status, title, detail)
 
 
 def _queue_step(run_id: str, status: StepStatus, title: str, detail: str = "") -> None:
     """Пишет шаг queue. Сбой здесь не должен ломать очередь, поэтому он уходит только в лог."""
     try:
-        run = Run.objects.filter(pk=run_id).first()
+        run = Run.objects.filter(pk=run_id, status=Run.Status.RUNNING).first()
         if run is not None:
             RunProgress(run).step("queue", status, title, detail)
     except Exception:
@@ -116,7 +128,7 @@ class RunService:
     def start_summary(self, user, request_id: uuid.UUID) -> Run:
         existing = Run.objects.filter(user=user, request_id=request_id).first()
         if existing is not None:
-            return existing
+            return _same_request(existing, Run.Kind.SUMMARY)
         account = user.client
         try:
             with transaction.atomic():
@@ -129,14 +141,17 @@ class RunService:
                 self._announce(run)
         except IntegrityError:
             # Тот же запрос пришёл дважды одновременно: отдаём работу, которую создал первый.
-            return Run.objects.get(user=user, request_id=request_id)
+            existing = Run.objects.filter(user=user, request_id=request_id).first()
+            if existing is None:
+                raise
+            return _same_request(existing, Run.Kind.SUMMARY)
         self._summary_queue.submit(run.pk, partial(self._execute, run.pk, self._summaries.run))
         return run
 
     def ask(self, user, summary: Summary, request_id: uuid.UUID, text: str) -> Run:
         existing = Run.objects.filter(user=user, request_id=request_id).first()
         if existing is not None:
-            return existing
+            return _same_request(existing, Run.Kind.ANSWER, summary, text)
         try:
             with transaction.atomic():
                 run = Run.objects.create(
@@ -147,7 +162,10 @@ class RunService:
                 )
                 self._announce(run)
         except IntegrityError:
-            return Run.objects.get(user=user, request_id=request_id)
+            existing = Run.objects.filter(user=user, request_id=request_id).first()
+            if existing is None:
+                raise
+            return _same_request(existing, Run.Kind.ANSWER, summary, text)
         self._answer_queue.submit(run.pk, partial(self._execute, run.pk, self._answers.run))
         return run
 
@@ -164,6 +182,7 @@ class RunService:
             "started",
             {
                 "run_id": run.pk,
+                "started_at": run.created_at.isoformat(),
                 "kind": run.kind,
                 "summary_id": run.summary_id,
                 "conversation_id": run.summary.conversation_id,
@@ -245,13 +264,23 @@ def snapshot(run: Run) -> dict:
     steps: dict[str, dict] = {}
     for event in run.events.filter(kind="step").order_by("seq"):
         step_id = event.data["id"]
-        steps[step_id] = {**steps.get(step_id, {}), **event.data}
+        previous = steps.get(step_id, {})
+        steps[step_id] = {
+            **previous,
+            **event.data,
+            "started_at": previous.get("started_at") or event.created_at.isoformat(),
+            "finished_at": event.created_at.isoformat()
+            if event.data.get("status") != "running"
+            else None,
+        }
     duration_ms = None
     if run.finished_at:
         duration_ms = round((run.finished_at - run.created_at).total_seconds() * 1000)
     error = run.events.filter(kind="error").order_by("-seq").first()
     return {
         "run_id": run.pk,
+        "started_at": run.created_at.isoformat(),
+        "finished_at": run.finished_at.isoformat() if run.finished_at else None,
         "kind": run.kind,
         "status": run.status,
         "steps": list(steps.values()),

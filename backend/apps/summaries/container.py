@@ -11,8 +11,7 @@ from .application.answer_pipeline import AnswerPipeline
 from .application.brief import SummaryAgent
 from .application.runs import RunQueue, RunService
 from .application.summary_pipeline import SummaryPipeline
-from .infrastructure.draft_agent import DraftAgent
-from .infrastructure.langgraph_agent import LangGraphAgent
+from .infrastructure.expert_agent import ExpertAgent
 
 # Сколько сводок готовится одновременно в одном процессе. Упирается в лимиты LLM-шлюза:
 # сводка — около десяти обращений к модели за минуту. Остальные ждут и видят своё место.
@@ -53,10 +52,8 @@ def use_runner(runner: RunService | None) -> None:
 
 
 def _summary_agent() -> SummaryAgent:
-    # С ключом шлюза LLM сводки пишет ИИ-агент из backend/agent, без ключа — черновой.
-    if os.environ.get("LLM_API_KEY", "").strip():
-        return LangGraphAgent()
-    return DraftAgent()
+    """Always use verified expert analysis; missing credentials are an explicit error."""
+    return ExpertAgent()
 
 
 def _queue(threads: int) -> RunQueue:

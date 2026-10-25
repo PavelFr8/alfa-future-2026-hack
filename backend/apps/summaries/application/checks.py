@@ -7,7 +7,7 @@ from .brief import Brief
 
 SECTIONS = ("highlights", "risks", "opportunities", "actions")
 MAX_SUGGESTED_QUESTIONS = 4
-CITATION = re.compile(r"\s?\[(art_[0-9a-f]+)\]")
+CITATION = re.compile(r"[ \t]?\[((?:art_[0-9a-f]+|BANK_[A-Za-z0-9_]+))\]")
 
 
 @dataclass(frozen=True)

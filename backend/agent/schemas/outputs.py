@@ -12,10 +12,11 @@ class StrictSerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
-def identifiers():
+def identifiers(*, allow_empty=False, required=True):
     return serializers.ListField(
         child=serializers.RegexField(r"^[A-Za-z0-9_-]{1,64}$"),
-        allow_empty=False,
+        allow_empty=allow_empty,
+        required=required,
         max_length=20,
     )
 
@@ -51,21 +52,23 @@ class Fact(StrictSerializer):
 
 
 class Research(StrictSerializer):
-    facts = Fact(many=True, max_length=5)
+    facts = Fact(many=True, max_length=20)
 
 
 class Finding(StrictSerializer):
     id = serializers.RegexField(r"^I[1-9][0-9]{0,2}$")
     kind = serializers.ChoiceField(choices=["risk", "opportunity", "neutral"])
     explanation = serializers.CharField(max_length=2000)
-    fact_ids = identifiers()
+    # A company-only finding is valid when the claim is computed from the
+    # audited profile (for example payment coverage), without a news fact.
+    fact_ids = identifiers(allow_empty=True)
     company_fields = serializers.ListField(
-        child=serializers.CharField(max_length=64), allow_empty=False, max_length=10
+        child=serializers.CharField(max_length=64), allow_empty=False, max_length=20
     )
 
 
 class Analysis(StrictSerializer):
-    findings = Finding(many=True, max_length=5)
+    findings = Finding(many=True, max_length=2)
 
 
 class Recommendation(StrictSerializer):
@@ -76,7 +79,7 @@ class Recommendation(StrictSerializer):
 
 
 class Recommendations(StrictSerializer):
-    recommendations = Recommendation(many=True, max_length=3)
+    recommendations = Recommendation(many=True, max_length=2)
 
 
 class Review(StrictSerializer):
@@ -110,6 +113,8 @@ def contract_schema(field):
         if not field.allow_empty:
             result["minItems"] = 1
         return result
+    if isinstance(field, serializers.BooleanField):
+        return {"type": "boolean"}
     result = {"type": "string"}
     if isinstance(field, serializers.ChoiceField):
         result["enum"] = list(field.choices)
@@ -133,7 +138,7 @@ NARRATIVE_SECTIONS = (
 
 
 class ReportParagraph(StrictSerializer):
-    text = serializers.CharField(min_length=50, max_length=1800)
+    text = serializers.CharField(min_length=50, max_length=14000)
     references = serializers.ListField(
         child=serializers.CharField(max_length=100),
         allow_empty=False,
@@ -155,3 +160,72 @@ class EditorialReview(StrictSerializer):
         max_length=5,
     )
     issues = serializers.ListField(child=serializers.CharField(max_length=800), max_length=10)
+
+
+class GroundedFinding(StrictSerializer):
+    """The model selects observations; only backend may write their numbers."""
+
+    id = serializers.RegexField(r"^I[1-9][0-9]{0,2}$")
+    kind = serializers.ChoiceField(choices=["risk", "opportunity", "neutral"])
+    scope = serializers.ChoiceField(
+        choices=["event", "synthesis", "company", "strategy"], required=False
+    )
+    expert_ids = identifiers(allow_empty=True, required=False)
+    bank_relation = serializers.ChoiceField(
+        choices=["supported", "context", "not_applicable", "unavailable"], required=False
+    )
+    bank_view = serializers.CharField(max_length=1200, allow_blank=True, required=False)
+    bank_evidence = Evidence(many=True, max_length=3, required=False)
+    observations = serializers.ListField(
+        child=serializers.CharField(max_length=100),
+        allow_empty=True,
+        max_length=10,
+    )
+    client_takeaway = serializers.CharField(min_length=30, max_length=480, required=False)
+    inference = serializers.CharField(min_length=50, max_length=3000)
+    alternative = serializers.CharField(min_length=25, max_length=1200)
+    decision = serializers.CharField(min_length=25, max_length=1200)
+    verification = serializers.CharField(min_length=25, max_length=1500)
+    fact_ids = identifiers(allow_empty=True)
+    company_fields = serializers.ListField(
+        child=serializers.CharField(max_length=64),
+        allow_empty=True,
+        max_length=100,
+    )
+
+
+class GroundedAnalysis(StrictSerializer):
+    findings = GroundedFinding(many=True, max_length=23)
+
+
+class ReasonedCheck(StrictSerializer):
+    supported = serializers.BooleanField()
+    reason = serializers.CharField(min_length=30, max_length=500)
+
+
+class FindingAssessment(StrictSerializer):
+    id = serializers.RegexField(r"^I[1-9][0-9]{0,2}$")
+    evidence = ReasonedCheck()
+    inference = ReasonedCheck()
+    decision = ReasonedCheck()
+    scope = ReasonedCheck()
+    distinct = ReasonedCheck()
+
+
+class GroundedReview(StrictSerializer):
+    approved_fact_ids = serializers.ListField(child=serializers.CharField(), max_length=20)
+    assessments = FindingAssessment(many=True, max_length=23)
+    issues = serializers.ListField(child=serializers.CharField(max_length=1000), max_length=10)
+
+
+class StrategicFinding(GroundedFinding):
+    scope = serializers.ChoiceField(choices=["strategy"])
+    expert_ids = identifiers()
+    fact_ids = identifiers(allow_empty=True, required=False)
+    company_fields = serializers.ListField(
+        child=serializers.CharField(max_length=64), allow_empty=True, max_length=100, required=False
+    )
+
+
+class StrategicAnalysis(StrictSerializer):
+    findings = StrategicFinding(many=True, max_length=3)

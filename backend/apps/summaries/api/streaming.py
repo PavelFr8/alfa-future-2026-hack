@@ -36,7 +36,9 @@ async def run_events(run_id: str, after: int = 0):
     while time.monotonic() - started < MAX_STREAM_SECONDS:
         events = await events_after(run_id, last_seq)
         for event in events:
-            yield encode(event.seq, event.kind, event.data)
+            yield encode(
+                event.seq, event.kind, {**event.data, "emitted_at": event.created_at.isoformat()}
+            )
             last_seq = event.seq
             if event.kind in TERMINAL_EVENTS:
                 return
@@ -45,7 +47,11 @@ async def run_events(run_id: str, after: int = 0):
         elif time.monotonic() - last_sent > PING_SECONDS:
             closing = await sync_to_async(close_if_abandoned)(run_id)
             if closing is not None:
-                yield encode(closing.seq, closing.kind, closing.data)
+                yield encode(
+                    closing.seq,
+                    closing.kind,
+                    {**closing.data, "emitted_at": closing.created_at.isoformat()},
+                )
                 return
             yield ": ping\n\n"
             last_sent = time.monotonic()

@@ -111,6 +111,49 @@ def test_reasoning_effort_is_explicit_for_cost_control():
     assert result.data == {"facts": []}
 
 
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_temporary_status_is_retried_and_classified_as_unavailable(monkeypatch, status):
+    from agent.llm import GatewayUnavailable
+
+    monkeypatch.setattr("agent.llm.time.sleep", lambda _: None)
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(status, text="provider body must not be exposed")
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        with pytest.raises(GatewayUnavailable, match=f"HTTP {status}"):
+            GatewayLLM(client, api_key="test", base_url="https://example.org", model="m").complete(
+                "system", {}
+            )
+    assert len(calls) == 3
+
+
+def test_gateway_checks_cancellation_before_retry(monkeypatch):
+    from apps.summaries.application.progress import RunCancelled
+
+    monkeypatch.setattr("agent.llm.time.sleep", lambda _: None)
+    calls, ticks = [], []
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(503)
+
+    def before_request():
+        ticks.append(True)
+        if len(ticks) == 2:
+            raise RunCancelled()
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        gateway = GatewayLLM(client, api_key="test", base_url="https://example.org", model="m")
+        gateway.before_request = before_request
+        with pytest.raises(RunCancelled):
+            gateway.complete("system", {})
+    assert len(calls) == 1
+    assert len(ticks) == 2
+
+
 class DictCache:
     def __init__(self) -> None:
         self.values: dict[str, dict] = {}
@@ -142,3 +185,57 @@ def test_same_request_gets_the_same_reply_from_the_cache():
     assert other.data == {"answer": 2}
     assert len(calls) == 2
     assert json.loads(calls[0].content)["seed"] == json.loads(calls[1].content)["seed"]
+
+
+def test_cache_does_not_cross_gateway_credentials_or_company_context():
+    cache, calls = DictCache(), []
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(200, json=response(json.dumps({"answer": len(calls)})))
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as client:
+        first = GatewayLLM(
+            client, api_key="one", base_url="https://one.example", model="m", cache=cache
+        )
+        other_key = GatewayLLM(
+            client, api_key="two", base_url="https://one.example", model="m", cache=cache
+        )
+        other_gateway = GatewayLLM(
+            client, api_key="one", base_url="https://two.example", model="m", cache=cache
+        )
+        assert first.complete("system", {"company": "A"}).data == {"answer": 1}
+        assert other_key.complete("system", {"company": "A"}).data == {"answer": 2}
+        assert other_gateway.complete("system", {"company": "A"}).data == {"answer": 3}
+        assert first.complete("system", {"company": "B"}).data == {"answer": 4}
+        assert first.complete("system", {"company": "A"}).data == {"answer": 1}
+
+
+def test_review_and_strategy_clients_remain_uncached_when_efforts_match(monkeypatch):
+    from agent.container import analysis_runner
+
+    for key, value in {
+        "LLM_API_KEY": "test-key",
+        "LLM_BASE_URL": "https://gateway.example/v1",
+        "LLM_MODEL": "z-ai/glm-5.3-flash",
+        "LLM_REASONING_EFFORT": "none",
+        "LLM_REVIEW_REASONING_EFFORT": "none",
+        "LLM_STRATEGY_REASONING_EFFORT": "none",
+    }.items():
+        monkeypatch.setenv(key, value)
+    with analysis_runner() as runner:
+        assert runner.llm.cache is not None
+        assert runner.review_llm is not runner.llm
+        assert runner.strategy_llm is not runner.llm
+        assert runner.review_llm.cache is None
+        assert runner.strategy_llm.cache is None
+
+
+def test_rejected_schema_reply_can_be_evicted_from_cache():
+    cache = DictCache()
+    cache.delete = lambda key: cache.values.pop(key, None)
+    llm = GatewayLLM(None, api_key="k", base_url="https://example.org", model="m", cache=cache)
+    key = llm._cache_key("system", {"company": "one"})
+    cache.set(key, {"data": {"invalid": True}, "usage": {}})
+    llm.discard("system", {"company": "one"})
+    assert cache.get(key) is None

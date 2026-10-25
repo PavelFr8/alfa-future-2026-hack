@@ -28,6 +28,7 @@ export async function send(path, { method = 'GET', body, accept = 'application/j
       method,
       signal,
       credentials: 'same-origin',
+      cache: 'no-store',
       headers: {
         Accept: accept,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -90,6 +91,7 @@ export const api = {
   summaries: () => json('/summaries/'),
   summary: (summaryId) => json(`/summaries/${id(summaryId)}/`),
   cancelRun: (runId) => json(`/runs/${id(runId)}/cancel/`, { method: 'POST' }),
+  rate: (summaryId, body) => json(`/summaries/${id(summaryId)}/feedback/`, { method: 'PUT', body }),
 
   // Потоки событий отдаются как есть: их читает run-stream.js.
   startSummary: (requestId, signal) =>

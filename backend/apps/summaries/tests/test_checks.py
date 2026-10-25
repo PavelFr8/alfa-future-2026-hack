@@ -61,3 +61,14 @@ def test_citations_are_numbered_in_order_and_unknown_ones_removed():
 
     assert text == "Ставка [1], курс [2], снова [1]."
     assert [source["id"] for source in sources] == ["art_bb", "art_aa"]
+
+
+def test_numbering_citations_preserves_heading_paragraph_breaks():
+    from apps.summaries.application.checks import number_citations
+
+    text, sources = number_citations(
+        "## Источники новостей\n\n[art_123]", {"art_123": {"id": "art_123"}}
+    )
+    assert "## Источники новостей\n\n" in text
+    assert "[1]" in text
+    assert len(sources) == 1

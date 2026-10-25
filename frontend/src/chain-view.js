@@ -50,7 +50,7 @@ const TEXTS = {
 export function createChainView({ kind = 'summary', snapshot = null, onStop = null, onSettled = null } = {}) {
   const texts = TEXTS[kind];
   let state = snapshot ? fromSnapshot(snapshot) : createChain();
-  let expanded = !snapshot;
+  let expanded = !snapshot || snapshot.status === 'running';
   let showFolded = false;
   let summaryLine = '';
   let timer = null;

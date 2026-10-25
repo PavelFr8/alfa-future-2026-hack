@@ -8,9 +8,13 @@
 !nginx/**
 !frontend/
 !frontend/**
-# Из лендинга в образ нужна только готовая сборка.
-!landing/dist/
-!landing/dist/**
+# Исходники лендинга для воспроизводимой сборки.
+!landing/
+!landing/**
+**/node_modules
+**/dist
+**/.sites
 **/__pycache__
 **/*.pyc
 **/*.sqlite3
+backend/**/tests

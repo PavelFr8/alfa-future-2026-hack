@@ -1,0 +1,95 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'quality/monitoring.css' %}">{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Начало</a> ›
+  <a href="{% url 'quality:dashboard' %}">Мониторинг качества</a> › Проверка сводки
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <p class="quality-quiet">
+    {{ summary.title|default:"Сводка без заголовка" }} · компания {{ summary.company_id }} ·
+    роль {{ summary.role }} · {{ summary.created_at|date:"d.m.Y H:i" }} ·
+    <a href="{% url 'admin:summaries_summary_change' summary.pk %}">запись в админке</a>
+  </p>
+
+  <div class="quality-columns">
+    <section class="quality-section" aria-labelledby="report-title">
+      <h2 id="report-title">Что увидел клиент</h2>
+      {% if report_html %}
+        {# Документ агента — в изоляции: без скриптов и без доступа к админке. #}
+        <iframe class="quality-report-frame" title="Текст сводки" sandbox srcdoc="{{ report_html }}"></iframe>
+      {% elif findings %}
+        {% for item in findings %}<p><strong>{{ item.title }}</strong><br>{{ item.description }}</p>{% endfor %}
+      {% else %}
+        <p class="quality-quiet">Сводка ещё не готова или не удалась.</p>
+      {% endif %}
+
+      {% if offers %}
+        <h2>Реклама в сводке</h2>
+        {% for offer in offers %}
+          <div class="quality-offer">
+            <p><strong>{{ offer.title }}</strong> — к выводу {{ offer.card_id }}</p>
+            <p>{{ offer.text }}</p>
+            <p class="quality-quiet">{{ offer.reason }}</p>
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      {% if dialogue %}
+        <h2>Вопросы клиента</h2>
+        <div class="quality-dialogue">
+          {% for message in dialogue %}
+            <p><strong>{% if message.author == "user" %}Вопрос{% else %}Ответ{% endif %}:</strong> {{ message.text }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="quality-section" aria-labelledby="form-title">
+      <h2 id="form-title">Оценка эксперта</h2>
+      <form method="post" class="quality-form">
+        {% csrf_token %}
+        <fieldset class="module aligned">
+          {% for field in form %}
+            <div class="form-row">
+              {{ field.errors }}
+              {% if field.field.widget.input_type == "checkbox" %}
+                {{ field }} {{ field.label_tag }}
+              {% else %}
+                <div>{{ field.label_tag }}</div>
+                {{ field }}
+              {% endif %}
+              {% if field.help_text %}<div class="help">{{ field.help_text }}</div>{% endif %}
+            </div>
+          {% endfor %}
+        </fieldset>
+        <div class="submit-row"><input type="submit" class="default" value="Сохранить оценку"></div>
+      </form>
+
+      <h2>Отзыв клиента</h2>
+      {% for row in feedback %}
+        <p>
+          {% if row.answer %}Ответ «{{ row.answer|truncatechars:60 }}»{% else %}Вся сводка{% endif %}:
+          <strong>{{ row.item.get_verdict_display }}</strong>
+          {% if row.item.comment %}<br><span class="quality-quiet">{{ row.item.comment }}</span>{% endif %}
+        </p>
+      {% empty %}
+        <p class="quality-quiet">Клиент сводку не оценивал.</p>
+      {% endfor %}
+
+      {% if other_reviews %}
+        <h2>Оценки других экспертов</h2>
+        {% for other in other_reviews %}
+          <p>{{ other.reviewer }}: <strong>{{ other.score }} из 5</strong>{% if other.comment %} — {{ other.comment }}{% endif %}</p>
+        {% endfor %}
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

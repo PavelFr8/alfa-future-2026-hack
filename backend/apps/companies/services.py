@@ -2,12 +2,46 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from django.db import transaction
+from django.db.models import Count, Sum
 
-from .domain import CompanyProfile, CounterpartyLink, CounterpartyRole
+from .domain import (
+    LARGE_BUSINESS_REVENUE,
+    CompanyProfile,
+    CounterpartyLink,
+    CounterpartyRole,
+)
 from .importer import parse_companies, read_csv, top_counterparties, without_ambiguous_ids
 from .models import Company, Counterparty
 
 BATCH_SIZE = 2000
+# С меньшим числом соседей «место в отрасли» ничего не говорит: берём уровень ОКВЭД шире.
+MIN_INDUSTRY_PEERS = 10
+
+
+@dataclass(frozen=True)
+class BusinessScale:
+    """Масштаб бизнеса по разъяснению организаторов: по выручке группы компаний.
+
+    Ориентир крупного бизнеса — выручка группы свыше 15 млрд ₽. Компания группы не
+    становится крупной сама по себе, поэтому рядом — её собственная выручка и доля.
+    """
+
+    group_revenue: int | None
+    group_members: int
+    # None — у части участников группы выручка неизвестна, и сумма может быть больше.
+    group_is_large: bool | None
+    revenue: int | None
+    share_of_group: float | None
+
+
+@dataclass(frozen=True)
+class IndustryPosition:
+    """Место по выручке среди компаний того же ОКВЭД в данных кейса — не доля рынка."""
+
+    okved_code: str
+    companies: int
+    rank: int
+    share: float
 
 
 @dataclass(frozen=True)
@@ -136,3 +170,48 @@ def to_profile(company: Company, *, stats=None, exposure=(), links=None) -> Comp
             for counterparty in (company.counterparties.all() if links is None else links)
         ),
     )
+
+
+def business_scale(company: Company) -> BusinessScale:
+    """Выручка группы — сумма известной выручки её участников из данных кейса."""
+    members = (
+        Company.objects.filter(group_id=company.group_id)
+        if company.group_id
+        else Company.objects.filter(pk=company.pk)
+    )
+    totals = members.aggregate(members=Count("id"), known=Count("revenue"), revenue=Sum("revenue"))
+    group_revenue = totals["revenue"] if totals["known"] else None
+    if group_revenue is not None and group_revenue > LARGE_BUSINESS_REVENUE:
+        group_is_large = True
+    elif totals["known"] == totals["members"]:
+        group_is_large = False
+    else:
+        group_is_large = None
+    return BusinessScale(
+        group_revenue=group_revenue,
+        group_members=totals["members"],
+        group_is_large=group_is_large,
+        revenue=company.revenue,
+        share_of_group=company.revenue / group_revenue
+        if company.revenue is not None and group_revenue
+        else None,
+    )
+
+
+def industry_position(company: Company) -> IndustryPosition | None:
+    """Самый точный уровень ОКВЭД (класс, группа, раздел), где компаний хватает для сравнения."""
+    if company.revenue is None or not company.okved_code:
+        return None
+    for prefix in dict.fromkeys(
+        (company.okved_code[:5], company.okved_code[:4], company.okved_code[:2])
+    ):
+        peers = Company.objects.filter(okved_code__startswith=prefix, revenue__isnull=False)
+        totals = peers.aggregate(companies=Count("id"), revenue=Sum("revenue"))
+        if totals["companies"] >= MIN_INDUSTRY_PEERS and totals["revenue"]:
+            return IndustryPosition(
+                okved_code=prefix.rstrip("."),
+                companies=totals["companies"],
+                rank=peers.filter(revenue__gt=company.revenue).count() + 1,
+                share=company.revenue / totals["revenue"],
+            )
+    return None

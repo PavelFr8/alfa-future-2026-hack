@@ -34,6 +34,21 @@
 | asgiref, sqlparse, click, idna, babel, uritemplate | BSD-3-Clause (uritemplate: BSD-3-Clause OR Apache-2.0) | зависимости Django, DRF, uvicorn и httpx |
 | h11, anyio, charset-normalizer, urllib3, tzlocal, pytz, six, attrs, jsonschema, jsonschema-specifications, referencing, rpds-py, pyyaml, inflection | MIT | транзитивные зависимости |
 | typing_extensions, feedparser-sgmllib | PSF-2.0 | транзитивные зависимости |
+| fastembed | Apache-2.0 | локальные эмбеддинги и cross-encoder без векторной БД |
+| onnxruntime | MIT | CPU-инференс локальных моделей |
+| pypdf | BSD-3-Clause | сканы страниц из PDF аналитики банка для распознавания |
+| pillow | MIT-CMU | перекодирование сканов в JPEG перед распознаванием |
+| snowballstemmer | BSD-3-Clause | русский стемминг для BM25 |
+| numpy | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | матрица векторов и локальное ранжирование |
+
+## Локальные модели поиска
+
+- [intfloat/multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small): MIT.
+- [cross-encoder/mmarco-mMiniLMv2-L12-H384-v1](https://huggingface.co/cross-encoder/mmarco-mMiniLMv2-L12-H384-v1): Apache-2.0.
+
+Используются закреплённые ревизии ONNX-весов и токенизаторов из репозиториев авторов.
+Модели скачиваются только явной командой подготовки и не включаются в Git.
+Точные ревизии и инструкции: [локальный поиск](docs/bank-search.md).
 
 ## Инструменты разработки
 
@@ -79,7 +94,9 @@
 AI-компонент обращается к совместимому HTTP API, предоставленному организаторами
 кейса. Адреса и идентификаторы разрешённых моделей взяты из предоставленного документа
 «Новостная аналитика — Инструкция по ключам». Модель выбирается через `LLM_MODEL`;
-веса моделей не поставляются и локально не запускаются. Доступ и дневной бюджет
+веса моделей не поставляются и локально не запускаются. PDF аналитики банка в материалах
+кейса — сканы без текстового слоя; их один раз распознаёт разрешённая модель
+Qwen3-VL-30B-A3B-Instruct (`LLM_VISION_MODEL`) командой `prepare_bank_search --transcribe`. Доступ и дневной бюджет
 определяются условиями организаторов. Реальная совместимость шлюза и качество
 моделей требуют проверки с ключом команды; unit-тесты используют подмену LLM.
 

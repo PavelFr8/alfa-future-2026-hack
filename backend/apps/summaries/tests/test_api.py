@@ -73,16 +73,52 @@ def test_failed_summary_is_visible_in_its_run(runner, client_api):
     assert detail["run"]["status"] == "failed"
 
 
-def test_strange_last_event_id_reads_from_the_start(runner, client_api, company_news):
+@pytest.mark.parametrize("last_id", ["²", "9" * 10000, "2147483648", "9999999999", "-1"])
+def test_strange_last_event_id_reads_from_the_start(runner, client_api, company_news, last_id):
     request_id = uuid.uuid4()
     first = read_stream(start(client_api, request_id, **STREAM))
     run = Run.objects.get(request_id=request_id)
 
     again = read_stream(
-        client_api.get(f"/api/v1/runs/{run.pk}/events/", HTTP_LAST_EVENT_ID="²", **STREAM)
+        client_api.get(f"/api/v1/runs/{run.pk}/events/", HTTP_LAST_EVENT_ID=last_id, **STREAM)
     )
 
     assert again == first
+
+
+def test_request_id_cannot_be_reused_for_a_different_operation(runner, client_api, company_news):
+    request_id = uuid.uuid4()
+    summary_id = start(client_api, request_id).json()["summary_id"]
+    before = (Run.objects.count(), Message.objects.count())
+    response = client_api.post(
+        f"/api/v1/summaries/{summary_id}/messages/",
+        {"request_id": str(request_id), "message": "Что со ставкой?"},
+        format="json",
+    )
+    assert response.status_code == 409
+    assert (Run.objects.count(), Message.objects.count()) == before
+
+
+def test_question_retry_checks_summary_and_text(runner, client_api, company_news):
+    first_summary = start(client_api).json()["summary_id"]
+    other_summary = start(client_api).json()["summary_id"]
+    request_id = uuid.uuid4()
+    body = {"request_id": str(request_id), "message": "Что со ставкой?"}
+    endpoint = f"/api/v1/summaries/{first_summary}/messages/"
+    first = client_api.post(endpoint, body, format="json")
+    assert first.status_code == 202
+    before = (Run.objects.count(), Message.objects.count())
+    again = client_api.post(endpoint, body, format="json")
+    assert again.json()["run_id"] == first.json()["run_id"]
+    changed = client_api.post(endpoint, {**body, "message": "Другой вопрос"}, format="json")
+    moved = client_api.post(
+        f"/api/v1/summaries/{other_summary}/messages/",
+        body,
+        format="json",
+    )
+    assert changed.status_code == moved.status_code == 409
+    assert start(client_api, request_id).status_code == 409
+    assert (Run.objects.count(), Message.objects.count()) == before
 
 
 def test_reconnect_reads_only_the_missed_events(runner, client_api, company_news):
@@ -250,3 +286,64 @@ def test_unanswered_questions_are_not_shown_in_history(runner, client_api, clien
 
 def test_anonymous_visitors_get_401(runner):
     assert APIClient().get("/api/v1/summaries/").status_code == 401
+
+
+def test_two_accounts_of_same_company_have_separate_chats(
+    client_api, client_user, django_user_model
+):
+    first = Summary.objects.create(user=client_user, company_id="U_1", role="cfo")
+    Message.objects.create(summary=first, author="user", text="private-first-question")
+    other_user = django_user_model.objects.create_user(username="same-company-other")
+    ClientAccount.objects.create(
+        user=other_user, company_id="U_1", company_title="Same", role=Role.CFO
+    )
+    second = Summary.objects.create(user=other_user, company_id="U_1", role="cfo")
+    Message.objects.create(summary=second, author="user", text="private-second-question")
+    other = APIClient()
+    other.force_authenticate(other_user)
+    for client, own, foreign, question in (
+        (client_api, first, second, "private-first-question"),
+        (other, second, first, "private-second-question"),
+    ):
+        assert [s["id"] for s in client.get("/api/v1/summaries/").json()] == [own.pk]
+        detail = client.get(f"/api/v1/summaries/{own.pk}/").json()
+        assert [m["text"] for m in detail["messages"]] == [question]
+        assert client.get(f"/api/v1/summaries/{foreign.pk}/").status_code == 404
+        assert (
+            client.post(
+                f"/api/v1/summaries/{foreign.pk}/messages/",
+                {"request_id": str(uuid.uuid4()), "message": "foreign question"},
+                format="json",
+            ).status_code
+            == 404
+        )
+
+
+def test_switching_cookie_session_does_not_reuse_previous_accounts_chat(django_user_model):
+    client = APIClient()
+    users, summaries = [], []
+    for name in ("session-first", "session-second"):
+        user = django_user_model.objects.create_user(
+            username=name, password="session-test-password"
+        )
+        ClientAccount.objects.create(
+            user=user, company_id="U_1", company_title="Same", role=Role.CFO
+        )
+        summary = Summary.objects.create(user=user, company_id="U_1", role="cfo")
+        Message.objects.create(summary=summary, author="user", text=f"private-{name}")
+        users.append(user)
+        summaries.append(summary)
+    for index in (0, 1, 0):
+        response = client.post(
+            "/api/v1/auth/login/",
+            {"username": users[index].username, "password": "session-test-password"},
+            format="json",
+        )
+        assert response.status_code == 200
+        history = client.get("/api/v1/summaries/")
+        assert [s["id"] for s in history.json()] == [summaries[index].pk]
+        assert "no-store" in history["Cache-Control"]
+        own = client.get(f"/api/v1/summaries/{summaries[index].pk}/")
+        assert [m["text"] for m in own.json()["messages"]] == [f"private-{users[index].username}"]
+        assert "no-store" in own["Cache-Control"]
+        assert client.get(f"/api/v1/summaries/{summaries[1 - index].pk}/").status_code == 404

@@ -439,6 +439,32 @@ def test_audited_context_can_be_sent_to_llm_and_saved_as_json(bundle):
     assert restored["company_evidence"]["payment_stats.out_total"]["value"] == "400"
 
 
+def test_analysis_context_keeps_citable_counterparty_and_sector_details(bundle):
+    from agent.orchestrator import model_company
+    from agent.reporting import check_sources
+
+    import_snapshot(bundle, bundle)
+    context = get_company_context("U_1")
+    evidence = model_company(context)["company_evidence"]
+    assert (
+        evidence["counterparties.0.company_id"]["value"]
+        == context["counterparties"][0]["company_id"]
+    )
+    assert evidence["counterparties.0.amount"]["unit"] == "RUB"
+    assert any(key.startswith("sector_exposure.") and key.endswith(".share") for key in evidence)
+    report = {
+        "company": context,
+        "facts": [],
+        "findings": [],
+        "recommendations": [],
+        "sources": [],
+        "as_of": "2026-10-23",
+    }
+    assert check_sources(report)["all_supported"]
+    context["company_evidence"]["counterparties.0.amount"]["value"] = -1
+    assert not check_sources(report)["all_supported"]
+
+
 def test_independent_recompute_aggregates_pairs_and_masks_technical_id(bundle):
     from apps.datasets.verification import recompute
 

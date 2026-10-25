@@ -23,9 +23,15 @@ class ReplyCache(Protocol):
 
     def set(self, key: str, value: dict) -> None: ...
 
+    def delete(self, key: str) -> None: ...
+
 
 class AgentError(Exception):
     """Ошибка анализа, пригодная для вывода без ключей и тела ответа провайдера."""
+
+
+class GatewayUnavailable(AgentError):
+    """Transient transport or capacity failure; authorization errors stay fatal."""
 
 
 class CompletionError(AgentError):
@@ -36,6 +42,10 @@ class CompletionError(AgentError):
 class Completion:
     data: dict
     usage: dict = field(default_factory=dict)
+
+
+class InvalidJSONCompletion(CompletionError):
+    """A completed response whose JSON envelope cannot be parsed."""
 
 
 class GatewayLLM:
@@ -84,14 +94,30 @@ class GatewayLLM:
             self.cache.set(key, {"data": reply.data, "usage": reply.usage})
         return reply
 
+    def discard(self, system: str, payload: dict) -> None:
+        """Do not replay a JSON object that failed the caller's schema validation."""
+        if self.cache is not None:
+            self.cache.delete(self._cache_key(system, payload))
+
     def _cache_key(self, system: str, payload: dict) -> str:
-        request = [self.model, self.max_tokens, self.reasoning_effort, system, payload]
+        request = [
+            self.base_url,
+            self.api_key,
+            self.model,
+            self.max_tokens,
+            self.reasoning_effort,
+            system,
+            payload,
+        ]
         text = json.dumps(request, ensure_ascii=False, sort_keys=True)
         return "llm:" + hashlib.sha256(text.encode()).hexdigest()
 
     def _request(self, prompt) -> Completion:
         messages = prompt.to_messages()
         for pause in (*RETRY_PAUSES, None):
+            callback = getattr(self, "before_request", None)
+            if callback:
+                callback()
             try:
                 response = self.client.post(
                     f"{self.base_url}/chat/completions",
@@ -120,13 +146,14 @@ class GatewayLLM:
                 if pause is not None:
                     time.sleep(pause)
                     continue
-                # Класс сбоя без текста: в тексте бывают адрес шлюза и куски запроса.
-                raise AgentError(
+                raise GatewayUnavailable(
                     f"LLM-шлюз недоступен или не ответил вовремя ({type(error).__name__})."
                 ) from None
-            if response.status_code in (429, 502, 503, 504) and pause is not None:
+            if response.status_code in (429, 500, 502, 503, 504) and pause is not None:
                 time.sleep(pause)
                 continue
+            if response.status_code in (429, 500, 502, 503, 504):
+                raise GatewayUnavailable(f"LLM-шлюз вернул HTTP {response.status_code}.")
             if response.is_error:
                 raise AgentError(f"LLM-шлюз вернул HTTP {response.status_code}.")
             break
@@ -135,7 +162,11 @@ class GatewayLLM:
             body = response.json()
             choice = body["choices"][0]
             if choice.get("finish_reason") != "stop":
-                raise CompletionError("Ответ LLM не завершён: анализ остановлен.")
+                reason = choice.get("finish_reason")
+                detail = (
+                    "достигнут лимит ответа" if reason == "length" else "нет признака завершения"
+                )
+                raise CompletionError(f"Ответ LLM не завершён ({detail}): анализ остановлен.")
             data = json.loads(choice["message"]["content"])
             if not isinstance(data, dict):
                 raise ValueError
@@ -151,4 +182,4 @@ class GatewayLLM:
                 },
             )
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            raise CompletionError("LLM вернула некорректный JSON-ответ.") from None
+            raise InvalidJSONCompletion("LLM вернула некорректный JSON-ответ.") from None

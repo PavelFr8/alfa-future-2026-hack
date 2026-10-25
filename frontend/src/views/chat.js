@@ -3,15 +3,27 @@
 import { api } from '../api.js';
 import { createChainView } from '../chain-view.js';
 import { h, toast } from '../dom.js';
+import { createFeedback } from '../feedback.js';
 import { icon } from '../icons.js';
 import { followRun } from '../run-stream.js';
 import { citeButton } from './report.js';
 
+const DEFAULT_QUESTIONS = [
+  'Что изменится для моей компании, если ключевую ставку повысят до 22%?',
+  'Какой риск для моей компании сейчас главный?',
+  'Какие действия стоит сделать в первую очередь?',
+  'На какую аналитику Альфа-Банка опираются выводы?',
+];
 const MAX_LENGTH = 2000;
 const MAX_INPUT_HEIGHT = 168;
 
-export function createChat({ summaryId, suggested, messages, pendingRunId, signal }) {
+export function createChat({ summaryId, suggested, messages, pendingRunId, feedback = [], signal }) {
   const history = [...messages];
+  const ratings = new Map(feedback.filter((item) => item.message_id).map((item) => [item.message_id, item]));
+  const rating = (message) => createFeedback({ summaryId, messageId: message.id, saved: ratings.get(message.id) ?? null });
+  const chains = new Set();
+  const questions = [...new Set([...(suggested || []), ...DEFAULT_QUESTIONS])].slice(0, 4);
+  const questionButtons = questions.map(question => h('button', { type: 'button', class: 'suggestion', onClick: () => ask(question) }, question));
   let active = null; // { runId, controller } — ответ, который готовится сейчас
 
   const log = h('div', { class: 'chat__log', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions' });
@@ -31,12 +43,16 @@ export function createChat({ summaryId, suggested, messages, pendingRunId, signa
   const element = h('section', { class: 'chat', 'aria-labelledby': 'chat-title' },
     h('header', { class: 'chat__header' },
       h('h2', { id: 'chat-title', class: 'chat__title' }, 'Вопросы по сводке'),
-      h('p', { class: 'chat__lead' }, 'Ответы опираются на новости из сводки и свежий поиск.')),
+      h('p', { class: 'chat__lead' }, 'Короткие ответы и сценарии для вашей компании.'),
+      h('div', { class: 'suggestions chat__suggestions', 'aria-label': 'Быстрые вопросы' }, questionButtons)),
     log,
     form);
 
-  if (history.length) log.append(...history.map(renderMessage));
-  else log.append(emptyState(suggested, ask));
+  if (history.length) {
+    log.append(...history.map((message) => renderMessage(message, rating)));
+    requestAnimationFrame(scrollToEnd);
+  }
+  else log.append(emptyState([], ask));
   if (pendingRunId) resumeAnswer(pendingRunId);
 
   input.addEventListener('input', resize);
@@ -55,7 +71,6 @@ export function createChat({ summaryId, suggested, messages, pendingRunId, signa
     }
     ask(input.value);
   });
-  const chains = new Set();
   signal.addEventListener('abort', () => {
     active?.controller.abort();
     chains.forEach((chain) => chain.destroy());
@@ -113,7 +128,7 @@ export function createChat({ summaryId, suggested, messages, pendingRunId, signa
       if (event.type === 'result') {
         const message = event.data.message;
         history.push(message);
-        bubble.append(richText(message.text, message.sources), messageActions(message));
+        bubble.append(richText(message.text, message.sources), messageActions(message), rating(message));
         setTimeout(() => chain.collapse(), 600);
       } else if (event.type === 'cancelled' && asked) {
         // Остановленный вопрос возвращается в поле ввода — его можно поправить и задать снова.
@@ -140,6 +155,7 @@ export function createChat({ summaryId, suggested, messages, pendingRunId, signa
   }
 
   function setBusy(busy) {
+    questionButtons.forEach(button => { button.disabled = busy; });
     sendButton.classList.toggle('is-stop', busy);
     sendButton.replaceChildren(icon(busy ? 'stop' : 'arrowUp'));
     sendButton.setAttribute('aria-label', busy ? 'Остановить ответ' : 'Отправить вопрос');
@@ -168,11 +184,11 @@ function emptyState(suggested, ask) {
       : null);
 }
 
-function renderMessage(message) {
+function renderMessage(message, rating) {
   if (message.author === 'user') {
     return h('div', { class: 'message message--user' }, h('p', {}, message.text));
   }
-  return h('div', { class: 'message message--assistant' }, richText(message.text, message.sources), messageActions(message));
+  return h('div', { class: 'message message--assistant' }, richText(message.text, message.sources), messageActions(message), rating(message));
 }
 
 function messageActions(message) {
@@ -193,14 +209,22 @@ function messageActions(message) {
 
 // Простой текст ответа: абзацы, списки «- …» и сноски [n] на источники.
 function richText(text, sources = []) {
-  const blocks = text.split(/\n\s*\n/).filter(Boolean).map((block) => {
-    const lines = block.split('\n');
-    if (lines.every((line) => line.startsWith('- '))) {
-      return h('ul', {}, lines.map((line) => h('li', {}, withCitations(line.slice(2), sources))));
+  const content = h('div', { class: 'message__text' });
+  let section = content;
+  for (let block of text.split(/\n\s*\n/).filter(Boolean)) {
+    const heading = block.match(/^## ([^\n]+)(?:\n([\s\S]*))?$/);
+    if (heading) {
+      section = h('section', { class: heading[1].includes('Альфа-Банка') ? 'message__section message__section--bank' : 'message__section' }, h('h3', {}, heading[1]));
+      content.append(section);
+      if (!heading[2]) continue;
+      block = heading[2];
     }
-    return h('p', {}, withCitations(block, sources));
-  });
-  return h('div', { class: 'message__text' }, blocks);
+    const lines = block.split('\n');
+    section.append(lines.every(line => line.startsWith('- '))
+      ? h('ul', {}, lines.map(line => h('li', {}, withCitations(line.slice(2), sources))))
+      : h('p', {}, withCitations(block, sources)));
+  }
+  return content;
 }
 
 function withCitations(text, sources) {

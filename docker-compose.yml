@@ -1,7 +1,7 @@
 name: news-analytics
 
 x-backend: &backend
-  image: news-analytics-backend:local
+  image: ${BACKEND_IMAGE:-news-analytics-backend:local}
   build:
     context: .
     target: backend
@@ -39,8 +39,12 @@ services:
     <<: *backend
     environment:
       ANALYSIS_REPORTS_DIR: /app/reports
+      BANK_MATERIALS_DIR: /app/bank-materials
+      BANK_SEARCH_DIR: /app/bank-search
     volumes:
       - analysis_reports:/app/reports
+      - ./data/raw/analyzy-alfa:/app/bank-materials:ro
+      - ./data/processed/bank-search:/app/bank-search:ro
     command: ["sh", "-c", "exec uvicorn config.asgi:application --host 0.0.0.0 --port 8000 --workers $${WEB_CONCURRENCY:-1} --no-proxy-headers"]
     depends_on:
       migrate:
@@ -72,6 +76,22 @@ services:
       retries: 4
       start_period: 180s
     restart: unless-stopped
+
+  # Разовая подготовка поиска по аналитике банка, когда PDF кейса лежат в data/raw/analyzy-alfa:
+  # docker compose --profile tools run --rm bank-search
+  bank-search:
+    <<: *backend
+    profiles: ["tools"]
+    # Пишет TXT и индекс в папки хоста; от пользователя app на Linux-хосте это не выйдет.
+    user: root
+    environment:
+      BANK_MATERIALS_DIR: /app/bank-materials
+      BANK_SEARCH_DIR: /app/bank-search
+    volumes:
+      - ./data/raw/analyzy-alfa:/app/bank-materials
+      - ./data/processed/bank-search:/app/bank-search
+    command: ["python", "manage.py", "prepare_bank_search", "--transcribe", "--download-models"]
+    restart: "no"
 
   nginx:
     build:

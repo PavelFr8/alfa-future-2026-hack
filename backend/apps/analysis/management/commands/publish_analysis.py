@@ -48,7 +48,8 @@ class Command(BaseCommand):
             trace_start = len(report["trace"])
             report["origin_run_id"] = report["run_id"]
             report["run_id"] = uuid4().hex
-            report["schema_version"] = "3.0"
+            grounded = report.get("pipeline") == "grounded"
+            report["schema_version"] = "4.0" if grounded else "3.0"
             for key in ("artifacts", "final_report", "fact_check"):
                 report.pop(key, None)
             draft, review = {}, {}
@@ -63,7 +64,9 @@ class Command(BaseCommand):
                     "issues": previous_publication.get("editorial_review", {}).get("issues", []),
                     "method": "retained_previously_approved_sections",
                 }
-            if not offline:
+            canonical = report.get("analysis_mode") == "expert_cards"
+            if not offline and not canonical:
+                publication_trace = []
                 try:
                     with analysis_runner() as runner:
                         claims = claims_catalog(report)
@@ -74,7 +77,7 @@ class Command(BaseCommand):
                                 "claims": claims,
                                 "limitations": report["limitations"],
                             },
-                            report["trace"],
+                            publication_trace,
                         )
                         review = runner._publication_step(
                             "report_checker",
@@ -83,13 +86,15 @@ class Command(BaseCommand):
                                 "claims": claims,
                                 "narrative": draft,
                             },
-                            report["trace"],
+                            publication_trace,
                         )
                 except AgentError as error:
                     report["limitations"].append(f"Редактор недоступен: {error}")
                     draft, review = {}, {}
+                finally:
+                    report["trace"].extend(publication_trace)
             report["publication"] = {
-                "mode": "offline" if offline else "model",
+                "mode": "canonical_cards" if canonical else "offline" if offline else "model",
                 "new_model_calls": len(report["trace"]) - trace_start,
                 "new_tokens": sum(
                     item.get("usage", {}).get("total_tokens", 0)

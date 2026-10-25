@@ -2,6 +2,7 @@
 // с любого статического хостинга и в iframe банка.
 
 import { api, onUnauthorized } from './api.js';
+import { createSessionGuard } from './session-state.js';
 import { h } from './dom.js';
 import { renderHome } from './views/home.js';
 import { renderLogin } from './views/login.js';
@@ -13,6 +14,12 @@ const THEME_KEY = 'alfa-presentation-theme';
 const app = document.getElementById('app');
 const state = { account: null, summaries: [], shell: null, cleanup: null, activeId: null, notice: null };
 
+const sessionGuard = createSessionGuard();
+const sessionChannel = typeof BroadcastChannel === 'function'
+  ? new BroadcastChannel('alfa-account-session') : null;
+sessionChannel?.addEventListener('message', () => {
+  if (state.account) signOut('Аккаунт изменён в другой вкладке. Войдите снова.');
+});
 boot();
 
 async function boot() {
@@ -104,7 +111,9 @@ function onCreated(summaryId) {
 
 async function loadHistory() {
   try {
-    state.summaries = await api.summaries();
+    const isCurrent = sessionGuard.ticket();
+    const summaries = await api.summaries();
+    if (isCurrent() && state.account) state.summaries = summaries;
   } catch {
     // история обновится при следующем переходе
   }
@@ -116,7 +125,11 @@ async function refreshHistory() {
 }
 
 async function onLoggedIn(account) {
+  sessionGuard.reset();
+  state.summaries = [];
+  state.activeId = null;
   state.account = account;
+  sessionChannel?.postMessage({ changed: true });
   await loadHistory();
   history.replaceState(null, '', '#/');
   render();
@@ -128,10 +141,13 @@ async function logout() {
   } catch {
     // выходим локально, даже если сервер не ответил
   }
+  sessionChannel?.postMessage({ changed: true });
   signOut(null);
 }
 
 function signOut(notice) {
+  sessionGuard.reset();
+  state.activeId = null;
   state.cleanup?.();
   state.cleanup = null;
   state.shell?.destroy();

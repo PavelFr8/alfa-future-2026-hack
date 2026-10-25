@@ -9,6 +9,7 @@ from concurrent.futures import Executor, as_completed
 from concurrent.futures import TimeoutError as WaitTimeout
 from datetime import date, datetime, timedelta
 
+from django.conf import settings
 from django.db.models import Count, Min, Q
 from django.db.models.functions import TruncDate
 
@@ -42,6 +43,7 @@ CHART_OUTLETS = 8
 # Яндекс Новости отдают на запрос не больше 10 страниц по 20 статей. Тема, у которой
 # столько набралось, упёрлась в глубину поиска и могла не дотянуться до начала периода.
 SEARCH_DEPTH = 200
+EXPERT_KEYS = ("expert_analysis", "expert_sections", "offers")
 
 
 class SummaryPipeline:
@@ -59,7 +61,7 @@ class SummaryPipeline:
         # Считаем сразу после поиска, чтобы цифры графиков совпали со статистикой сводки.
         coverage = self._coverage_details(topics, still_loading)
         stories = self._events(summary, progress)
-        chosen = pick_events(stories, EVENTS_FOR_AGENT)
+        chosen = pick_events(stories, settings.SUMMARY_EVENTS_FOR_AGENT)
         texts = self._reading(chosen, progress)
         brief = Brief(
             company_id=summary.company_id,
@@ -89,6 +91,8 @@ class SummaryPipeline:
             # ИИ-агент, у которого ничего не вышло, отдаёт черновую сводку и говорит об этом.
             "generator": draft.get("generator", self._agent.name),
             **checked.content,
+            # Разбор экспертного агента и реклама к его выводам переходят в сводку как есть.
+            **{key: draft[key] for key in EXPERT_KEYS if key in draft},
             "sources": _sources(brief, checked),
             "coverage": coverage,
             "stats": {
@@ -298,13 +302,13 @@ class SummaryPipeline:
             caller=f"summary:{summary.user.get_username()}",
         )
         stories = list(self._parser.search.search(query).articles)
-        chosen = min(len(stories), EVENTS_FOR_AGENT)
+        chosen = min(len(stories), settings.SUMMARY_EVENTS_FOR_AGENT)
         progress.step(
             "events",
             StepStatus.DONE,
             f"Отобрано {count(chosen, 'событие', 'события', 'событий')} из {len(stories)}",
-            detail="по важности для компании, свежести и числу изданий, не больше "
-            f"{EVENTS_PER_TOPIC} на тему",
+            detail="по важности для компании, свежести и числу изданий, "
+            "с распределением между темами",
         )
         return stories
 

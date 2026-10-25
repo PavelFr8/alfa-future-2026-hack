@@ -17,12 +17,12 @@ export function showSource(anchor, source, number) {
   const card = h('div', { class: 'source-card', role: 'dialog', 'aria-label': `Источник ${number}` },
     h('p', { class: 'source-card__meta' },
       h('span', { class: 'source-card__number' }, String(number)),
-      [source.publisher || source.domain, source.published_at ? formatDay(source.published_at) : '']
+      [source.publisher || source.domain, source.date_label || (source.published_at ? formatDay(source.published_at) : '')]
         .filter(Boolean).join(' · ')),
     h('p', { class: 'source-card__title' }, source.title),
     url
       ? h('a', { class: 'source-card__link', href: url, target: '_blank', rel: 'noopener noreferrer' },
-        'Открыть статью', icon('external'))
+        'Открыть источник', icon('external'))
       : null);
   const backdrop = h('div', { class: 'source-card__backdrop', onClick: () => closeSource() });
   document.body.append(backdrop, card);

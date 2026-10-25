@@ -10,7 +10,7 @@ from apps.summaries.application.brief import (
     BriefTopic,
     Question,
 )
-from apps.summaries.infrastructure.draft_agent import DraftAgent, impact_of
+from apps.summaries.tests.draft_agent import DraftAgent, impact_of
 
 NOW = datetime(2026, 10, 21, 12, 0, tzinfo=UTC)
 KEY_RATE = BriefTopic("macro:key_rate", "Ключевая ставка ЦБ", "macro", 0.9, ("Есть кредит",))

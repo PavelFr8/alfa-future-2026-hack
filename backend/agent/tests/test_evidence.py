@@ -46,3 +46,26 @@ def test_future_source_is_rejected():
             sources=[SOURCE],
             as_of=date(2026, 10, 21),
         )
+
+
+def test_null_article_text_still_allows_a_title_quote():
+    validate_recommendation_evidence(
+        company={},
+        facts=RESEARCH["facts"],
+        findings=[],
+        recommendations=[],
+        sources=[{**SOURCE, "text": None}],
+        as_of=date(2026, 10, 23),
+    )
+
+
+def test_quote_binding_restores_source_case_and_whitespace_only():
+    from agent.evidence import bind_source_quote
+
+    source = {"title": "Курсы валют", "text": "Официальный курс\u00a0доллара составляет\n81 рубль."}
+    assert (
+        bind_source_quote("официальный курс доллара составляет 81 рубль.", source)
+        == (source["text"])
+    )
+    assert bind_source_quote("Официальный курс евро составляет 81 рубль.", source) is None
+    assert bind_source_quote("Курс составляет 81 рубль.", source) is None

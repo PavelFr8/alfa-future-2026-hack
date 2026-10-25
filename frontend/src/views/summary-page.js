@@ -46,10 +46,10 @@ export function renderSummaryPage(main, { summaryId, account, onCreated, onChang
     if (controller.signal.aborted) return;
     if (detail.result) {
       const finished = createChainView({ kind: 'summary', snapshot: detail.run });
-      showReport(detail.result, finished, detail.messages, detail.pending_run_id);
+      showReport(detail.result, finished, detail);
     } else if (detail.run?.status === 'running') {
       const runId = detail.run.run_id;
-      showProgress(() => runId);
+      showProgress(() => runId, detail.run);
       follow((after) => api.runEvents(runId, after, controller.signal));
     } else {
       chain = createChainView({ kind: 'summary', snapshot: detail.run ?? { status: 'failed', steps: [] } });
@@ -57,9 +57,10 @@ export function renderSummaryPage(main, { summaryId, account, onCreated, onChang
     }
   }
 
-  function showProgress(currentRunId) {
+  function showProgress(currentRunId, snapshot = null) {
     chain = createChainView({
       kind: 'summary',
+      snapshot,
       onStop: () => {
         const runId = currentRunId();
         if (runId) api.cancelRun(runId).catch(() => {});
@@ -87,14 +88,16 @@ export function renderSummaryPage(main, { summaryId, account, onCreated, onChang
   function settled(event) {
     onChanged();
     if (event.type === 'result') {
-      showReport(event.data, chain, [], null);
+      showReport(event.data, chain);
       setTimeout(() => chain.collapse(), 900);
     } else {
       page.querySelector('.report-skeleton')?.replaceWith(retryActions());
     }
   }
 
-  function showReport(result, chainView, messages, pendingRunId) {
+  // saved — что сервер уже знает о сводке: вопросы, ответ в работе и оценки клиента.
+  function showReport(result, chainView, saved = {}) {
+    const { messages = [], pending_run_id: pendingRunId = null, feedback = [] } = saved;
     chain = chainView;
     chain.setSummaryLine(`${count(result.stats.articles, 'статья', 'статьи', 'статей')} ${inOutlets(result.stats.outlets)}`);
     const chat = createChat({
@@ -102,9 +105,14 @@ export function renderSummaryPage(main, { summaryId, account, onCreated, onChang
       suggested: result.suggested_questions,
       messages,
       pendingRunId,
+      feedback,
       signal: controller.signal,
     });
-    const report = renderReport(result, { chain: chain.element, getMessages: chat.messages });
+    const report = renderReport(result, {
+      chain: chain.element,
+      getMessages: chat.messages,
+      feedback: feedback.find((item) => item.message_id === null) ?? null,
+    });
     const layout = h('div', { class: 'summary-layout', dataset: { tab: 'report' } },
       tabs((tab) => { layout.dataset.tab = tab; }, messages.length),
       h('div', { class: 'summary-layout__report' }, report),

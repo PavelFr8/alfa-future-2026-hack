@@ -1,8 +1,22 @@
 """Детерминированная часть проверки: существование и происхождение доказательств."""
 
+import re
 from datetime import date
 
 from agent.llm import AgentError
+
+
+def bind_source_quote(quote, source):
+    """Bind a contiguous quotation to original source spelling, never fuzzy-match."""
+    tokens = quote.split()
+    if not tokens:
+        return None
+    pattern = re.compile(r"\s+".join(re.escape(token) for token in tokens), re.IGNORECASE)
+    for key in ("title", "text"):
+        match = pattern.search(source.get(key) or "")
+        if match:
+            return match.group()
+    return None
 
 
 def validate_recommendation_evidence(
@@ -25,7 +39,7 @@ def validate_recommendation_evidence(
                     raise AgentError("Доказательство появилось после даты анализа")
             quote = " ".join(item["quote"].split())
             if not quote or not any(
-                quote in " ".join(source.get(key, "").split()) for key in ("title", "text")
+                quote in " ".join((source.get(key) or "").split()) for key in ("title", "text")
             ):
                 raise AgentError("Цитата отсутствует в источнике")
     for finding in findings:

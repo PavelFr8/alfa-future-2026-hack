@@ -16,7 +16,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("login")
-        parser.add_argument("--company", required=True, help="id компании, например U_47388")
+        parser.add_argument("--company", required=True, help="id компании, например U_75778")
         parser.add_argument("--role", required=True, choices=Role.values)
         parser.add_argument("--title", help="название для показа; по умолчанию — вид деятельности")
         parser.add_argument("--name", default="", help="имя и фамилия клиента")

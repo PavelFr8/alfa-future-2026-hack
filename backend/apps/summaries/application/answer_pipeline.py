@@ -90,6 +90,17 @@ class AnswerPipeline:
         )
 
         known = {source["id"]: source for source in summary.result.get("sources", [])}
+        known |= {
+            source["source_id"]: {
+                "id": source["source_id"],
+                "title": source["title"],
+                "publisher": source.get("source_name", "Альфа-Банк"),
+                "url": source.get("url"),
+                "published_at": source.get("published_at") or source.get("available_at"),
+                "date_label": source.get("date_label"),
+            }
+            for source in summary.result.get("expert_analysis", {}).get("bank_sources", [])
+        }
         known |= {article_id: source_payload(a) for article_id, a in lookup.found.items()}
         text, sources = number_citations(reply["text"], known)
         answer = Message.objects.create(

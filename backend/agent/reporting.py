@@ -12,13 +12,15 @@ from decimal import Decimal, InvalidOperation
 from html import escape
 from urllib.parse import urlsplit
 
+from agent.grounding import grounding_integrity, metric_label
+from agent.quality import unsupported_quantities
 from agent.schemas.outputs import NARRATIVE_SECTIONS
 
 SECTION_TITLES = {
     "summary": "Резюме для руководителя",
     "company_assessment": "Профиль компании и границы оценки",
     "payment_assessment": "Наблюдаемые расчёты и финансовый контекст",
-    "news_assessment": "Отраслевые события и возможное влияние",
+    "news_assessment": "Выводы, механизмы и возможное влияние",
     "action_plan": "План действий",
 }
 
@@ -28,7 +30,11 @@ def claims_catalog(report):
     claims = {"D:scope": {"value": report.get("limitations", [])}}
     for key, evidence in report.get("company", {}).get("company_evidence", {}).items():
         if evidence.get("value") is not None:
-            claims["C:" + key] = {"value": evidence["value"]}
+            claims["C:" + key] = {
+                name: evidence[name]
+                for name in ("value", "unit", "period", "limitation")
+                if name in evidence
+            }
     for field in ("facts", "findings", "recommendations"):
         for item in report.get(field, []):
             claims[item["id"]] = {
@@ -43,6 +49,7 @@ def claims_catalog(report):
                     "kind",
                     "fact_ids",
                     "finding_ids",
+                    "company_fields",
                 }
             }
     return claims
@@ -51,6 +58,10 @@ def claims_catalog(report):
 def check_sources(report):
     "Audit quote containment, source dates and reference chains without network calls."
     by_id = {source["source_id"]: source for source in report.get("sources", [])}
+    source_ids = [
+        source["source_id"] for source in report.get("sources", []) + report.get("bank_sources", [])
+    ]
+    source_ids_unique = len(source_ids) == len(set(source_ids))
     as_of = date.fromisoformat(report["as_of"][:10])
     rows = []
     for fact in report.get("facts", []):
@@ -99,10 +110,18 @@ def check_sources(report):
             }
         )
     valid_facts = {row["fact_id"] for row in rows if row["verdict"] == "source_supported"}
+    company_evidence = report.get("company", {}).get("company_evidence", {})
+    available_fields = (
+        set(company_evidence)
+        if "company_evidence" in report.get("company", {})
+        else {key for key, value in report.get("company", {}).items() if value is not None}
+    )
     valid_findings = {
         item["id"]
         for item in report.get("findings", [])
-        if item.get("fact_ids") and set(item.get("fact_ids", [])) <= valid_facts
+        if set(item.get("fact_ids", [])) <= valid_facts
+        and bool(item.get("company_fields"))
+        and set(item["company_fields"]) <= available_fields
     }
     chains_valid = all(
         bool(item.get("finding_ids")) and set(item.get("finding_ids", [])) <= valid_findings
@@ -113,11 +132,29 @@ def check_sources(report):
     for key, evidence in company.get("company_evidence", {}).items():
         value = company
         for part in key.split("."):
-            value = value.get(part) if isinstance(value, dict) else None
+            if isinstance(value, dict):
+                value = value.get(part)
+            elif isinstance(value, (list, tuple)) and part.isdecimal() and int(part) < len(value):
+                value = value[int(part)]
+            else:
+                value = None
         company_checks.append(
             {"field": key, "value_matches_context": value == evidence.get("value")}
         )
     company_supported = all(item["value_matches_context"] for item in company_checks)
+    grounding_errors = grounding_integrity(report)
+    bank_by_id = {source["source_id"]: source for source in report.get("bank_sources", [])}
+    bank_checks = [
+        {
+            "finding_id": item["id"],
+            "source_id": evidence["source_id"],
+            "quote_supported": " ".join(evidence["quote"].split())
+            in " ".join(bank_by_id.get(evidence["source_id"], {}).get("text", "").split()),
+            "quote": evidence["quote"],
+        }
+        for item in report.get("findings", [])
+        for evidence in item.get("grounding", {}).get("draft", {}).get("bank_evidence", [])
+    ]
     return {
         "method": "provided_source_quotes_and_dates_plus_reference_chains",
         "independent_verification": False,
@@ -127,103 +164,99 @@ def check_sources(report):
         ),
         "facts": rows,
         "reference_chains_valid": chains_valid,
+        "source_ids_unique": source_ids_unique,
         "analysis_issues": report.get("limitations", []),
         "company_values": company_checks,
-        "all_supported": len(valid_facts) == len(rows) and chains_valid and company_supported,
+        "bank_evidence": bank_checks,
+        "grounding_errors": grounding_errors,
+        "all_supported": len(valid_facts) == len(rows)
+        and source_ids_unique
+        and chains_valid
+        and company_supported
+        and not grounding_errors
+        and all(check["quote_supported"] for check in bank_checks),
     }
 
 
 def base_narrative(report):
     """Always useful prose with no invented personalised risk or company property."""
     company = report.get("company", {})
-    known = bool(company.get("company_evidence"))
-    findings = report.get("findings", [])
-    personalised = [item for item in findings if item.get("kind") in {"risk", "opportunity"}]
-    summary = (
-        "Доступные сведения позволяют описать профиль компании и наблюдаемые "
-        "связи, но не заменяют полную оценку её финансового положения. "
-    ) + (
-        (
-            "Ниже приведены одобренные выводы с основаниями и действиями. Их "
-            "применимость ограничена предоставленными источниками."
-        )
-        if personalised
-        else (
-            "Прямая связь найденных новостей с результатами компании не "
-            "подтверждена. Решения следует начинать с проверки применимости "
-            "отраслевых событий к реальным операциям."
-        )
-    )
-    return {
-        "summary": {"text": summary, "references": ["D:scope"]},
-        "company_assessment": {
-            "text": (
-                (
-                    "Профиль компании приведён по предоставленному срезу. Отрасль и "
-                    "регион помогают выбрать контекст анализа, но не доказывают "
-                    "конкретные маршруты, виды грузов или структуру клиентов. Отметки "
-                    "продуктов отражают источник, а не полную картину обязательств "
-                    "компании."
-                )
-                if known
-                else (
-                    "Достоверных сведений о компании недостаточно. Сначала необходимо "
-                    "подтвердить юридическое лицо, основной вид деятельности, географию "
-                    "операций и доступность финансовых данных. До этого персональные "
-                    "выводы не формируются."
-                )
-            ),
-            "references": ["D:scope"],
-        },
-        "payment_assessment": {
-            "text": (
-                (
-                    "Таблица показывает расчёты, наблюдаемые в предоставленной выборке. "
-                    "Разность входящих и исходящих сумм не является прибылью, убытком или"
-                    " доказательством кассового разрыва. При неизвестном конце периода "
-                    "потоки нельзя годизировать или напрямую сопоставлять с годовой "
-                    "выручкой. Покрытие профилями ограничивает интерпретацию состава "
-                    "контрагентов."
-                )
-                if company.get("payment_stats")
-                else (
-                    "Платёжная статистика недоступна. Оценить обороты, концентрацию "
-                    "контрагентов и устойчивость расчётов по текущим сведениям нельзя. "
-                    "Для продолжения нужны период наблюдения и согласованная выгрузка "
-                    "платежей."
-                )
-            ),
-            "references": ["D:scope"],
-        },
-        "news_assessment": {
-            "text": (
-                (
-                    "В разделе ниже отделены утверждения источников от интерпретаций их "
-                    "возможного влияния. Нейтральные выводы описывают отраслевой фон и не"
-                    " подтверждают ущерб либо выгоду для компании. Для материалов без "
-                    "полного текста оценка ограничена заголовком."
-                )
-                if report.get("facts")
-                else (
-                    "В этом запуске не получены новостные факты, достаточные для "
-                    "персональных выводов. Это не означает отсутствия рисков или событий:"
-                    " необходимо уточнить поисковый контекст и получить доступные тексты "
-                    "релевантных публикаций."
-                )
-            ),
-            "references": ["D:scope"],
-        },
-        "action_plan": {
-            "text": (
-                "Одобренные рекомендации приведены отдельно и связаны с проверенными "
-                "выводами. Начать следует с уточнения фактических направлений бизнеса"
-                " и качества исходных данных; затем проверить применимость каждого "
-                "внешнего события. Общие задачи по сбору данных ниже не являются "
-                "утверждением о наличии конкретной проблемы у компании."
-            ),
-            "references": ["D:scope"],
-        },
+    has_findings = bool(report.get("findings"))
+    texts = {
+        "summary": (
+            "Оценка ограничена доступной выборкой. Для управленческого решения "
+            "важно учитывать полноту сведений и условия применимости наблюдений."
+            if has_findings
+            else "Подтверждённых оснований для персональных выводов недостаточно. "
+            "Имеющихся сведений недостаточно для оценки последствий для компании."
+        ),
+        "company_assessment": (
+            "Профиль отражает предоставленный срез. Отрасль и регион задают контекст, "
+            "но не подтверждают конкретные операции компании."
+            if company.get("company_evidence")
+            else "Достоверных сведений о компании недостаточно. "
+            "Достоверность профиля требует уточнения."
+        ),
+        "payment_assessment": (
+            "Доступные платежи отражают только наблюдаемую выборку. "
+            "Их разность не является прибылью; "
+            "без сопоставимого временного ряда нельзя оценить динамику."
+            if company.get("payment_stats")
+            else "Платёжная статистика недоступна: оценить объём и структуру "
+            "наблюдаемых расчётов в этом запуске нельзя."
+        ),
+        "news_assessment": (
+            "Доступные публикации дают ограниченный контекст внешних событий. "
+            "Само упоминание отрасли не устанавливает последствий для компании."
+            if report.get("facts")
+            else "Подтверждённых новостных фактов в этом запуске нет. "
+            "Выводы по профилю, если они есть, имеют отдельные основания."
+        ),
+        "action_plan": (
+            "До принятия решения необходимо учитывать условия применимости оценки. "
+            "Полный план действий требует завершения подготовки аналитического текста."
+            if report.get("recommendations")
+            else "Оснований для персональных действий недостаточно. Для продолжения анализа "
+            "нужно устранить указанные пробелы исходных данных."
+        ),
     }
+    result = {key: {"text": text, "references": ["D:scope"]} for key, text in texts.items()}
+    if report.get("pipeline") == "grounded" and has_findings:
+        first = next(
+            (
+                item
+                for item in report["findings"]
+                if item["grounding"]["draft"].get("scope") == "synthesis"
+            ),
+            report["findings"][0],
+        )
+        result["summary"] = {
+            "text": first["grounding"]["draft"]["inference"],
+            "references": [first["id"]],
+        }
+    if report.get("pipeline") == "grounded":
+        facts = {item["id"]: item for item in report.get("facts", [])}
+        news, payments = [], []
+        for item in report.get("findings", []):
+            event = " ".join(facts[fid]["statement"] for fid in item["fact_ids"] if fid in facts)
+            paragraph = {
+                "text": (event + " " + item["explanation"]).strip(),
+                "id": item["id"],
+            }
+            (news if item["fact_ids"] else payments).append(paragraph)
+        for section, paragraphs in (("news_assessment", news), ("payment_assessment", payments)):
+            if paragraphs:
+                result[section] = {
+                    "text": "\n\n".join(item["text"] for item in paragraphs),
+                    "references": [item["id"] for item in paragraphs],
+                }
+        actions = report.get("recommendations", [])
+        if actions:
+            result["action_plan"] = {
+                "text": "\n\n".join(item["action"] for item in actions),
+                "references": [item["id"] for item in actions],
+            }
+    return result
 
 
 def approve_narrative(report, draft, review):
@@ -232,6 +265,7 @@ def approve_narrative(report, draft, review):
     result = base_narrative(report)
     checks = []
     allowed = set(review.get("approved_sections", []))
+    accepted_texts = []
     for key in NARRATIVE_SECTIONS:
         paragraph = draft.get(key, {})
         text = paragraph.get("text", "")
@@ -241,8 +275,30 @@ def approve_narrative(report, draft, review):
             issues.append("not_approved_by_editorial_reviewer")
         if not refs or not set(refs) <= set(claims):
             issues.append("unknown_or_missing_references")
-        if re.search(r"\d|https?://|<[^>]+>", text):
-            issues.append("numbers_urls_or_markup_in_prose")
+        if re.search(r"https?://|<[^>]+>", text):
+            issues.append("urls_or_markup_in_prose")
+        if re.search(r"\b(?:[FIR]\d+|[CDM]:[a-z_][a-z_.0-9]*)\b", text):
+            issues.append("service_information_in_prose")
+        cited_fields = {ref[2:] for ref in refs if ref.startswith("C:")}
+        cited_findings = set(refs)
+        cited_facts = set(refs)
+        for recommendation in report.get("recommendations", []):
+            if recommendation["id"] in refs:
+                cited_findings.update(recommendation["finding_ids"])
+        for finding in report.get("findings", []):
+            if finding["id"] in cited_findings:
+                cited_fields.update(finding["company_fields"])
+                cited_facts.update(finding["fact_ids"])
+        if unsupported_quantities(
+            {
+                "explanation": text,
+                "company_fields": list(cited_fields),
+                "fact_ids": list(cited_facts),
+            },
+            report.get("company", {}),
+            report.get("facts", []),
+        ):
+            issues.append("unsupported_numeric_quantity")
         if re.search(
             r"\b(?:устойчив\w*|стабильн\w*)\s+(?:наблюдаем\w*\s+)?"
             r"(?:плат[её]ж\w*\s+)?(?:активност\w*|поток\w*)",
@@ -250,10 +306,16 @@ def approve_narrative(report, draft, review):
             re.I,
         ):
             issues.append("unsupported_time_stability_claim")
+        words = set(re.findall(r"[а-яёa-z]{4,}", text.casefold()))
+        if words and any(
+            len(words & previous) / len(words | previous) >= 0.72 for previous in accepted_texts
+        ):
+            issues.append("repeated_section_content")
         if len(text.strip()) < 50:
             issues.append("insufficient_prose")
         if not issues:
             result[key] = paragraph
+            accepted_texts.append(words)
         checks.append({"section": key, "approved": not issues, "issues": issues})
     return result, checks
 
@@ -283,6 +345,8 @@ def percent(value):
 
 
 def safe_url(value):
+    if re.fullmatch(r"/api/v1/bank-materials/[A-Za-z0-9_-]+/(?:#page=\d+)?", value or ""):
+        return value
     try:
         parts = urlsplit(value or "")
     except ValueError:
@@ -327,182 +391,295 @@ def public_limitations(report):
             "Часть исходных интерпретаций не вошла в одобренные выводы. "
             "Причины и журнал проверки сохранены в JSON-комплекте."
         )
-    items.append(
-        "Сопоставление с независимыми публикациями и аналитикой банка не выполнялось. "
-        "Отчёт не представляет позицию банка."
-    )
+    if report.get("bank_sources"):
+        items.append(
+            "Аналитика банка приведена отдельными датированными фрагментами, а не полным обзором. "
+            "Её макроэкономические выводы не являются персональной оценкой этой компании. "
+            "Содержание публикаций не подтверждено независимым расследованием."
+        )
+    else:
+        items.append(
+            "Сопоставление с независимыми публикациями и аналитикой банка не выполнялось. "
+            "Отчёт не представляет позицию банка."
+        )
     return items
 
 
-def document_sections(report, narrative, fact_check):
-    "Presentation tree shared by both renderers; no model-authored HTML is executed."
-    company = report.get("company", {})
-    stats = company.get("payment_stats", {})
-    blocks = []
+def evidence_links(report, references):
+    """Follow recommendation → finding → fact → source for visible citations."""
+    claims = {
+        item["id"]: item
+        for collection in ("facts", "findings", "recommendations")
+        for item in report.get(collection, [])
+    }
+    pending, visited, source_ids = list(references), set(), set()
+    while pending:
+        ref = pending.pop()
+        if ref in visited:
+            continue
+        visited.add(ref)
+        item = claims.get(ref, {})
+        pending.extend(item.get("finding_ids", []))
+        pending.extend(item.get("fact_ids", []))
+        source_ids.update(e["source_id"] for e in item.get("evidence", []))
+        source_ids.update(
+            e["source_id"]
+            for e in item.get("grounding", {}).get("draft", {}).get("bank_evidence", [])
+        )
+    return [
+        {
+            "text": "Основание: " + source.get("source_name", "Источник") + ": " + source["title"],
+            "url": safe_url(source.get("url") or source.get("source_link")),
+        }
+        for source in report.get("sources", []) + report.get("bank_sources", [])
+        if source["source_id"] in source_ids
+    ]
 
-    def section(key, title, paragraphs=None, table=None, items=None):
+
+def card_evidence_table(card):
+    observations = card["grounding"]["observations"]
+    rows = [
+        [item["label"], item["text"].removeprefix(item["label"] + ": ")] for item in observations
+    ]
+    covered = {key for item in observations for key in item["company_fields"]}
+    labels = {
+        "workers": "Численность по профилю",
+        "trade_countries": "Страны внешней торговли по профилю",
+        "has_factoring": "Отметка факторинга",
+        "has_salary_project": "Отметка зарплатного проекта",
+    }
+    for key, evidence in card.get("company_evidence", {}).items():
+        if key in covered:
+            continue
+        value = evidence["value"]
+        if isinstance(value, bool):
+            value = "да" if value else "нет"
+        elif isinstance(value, list):
+            value = ", ".join(map(str, value)) or "не указаны"
+        elif evidence.get("unit") == "RUB" or key == "revenue":
+            value = money(value)
+        rows.append(
+            [metric_label(key) or labels.get(key, "Дополнительный признак профиля"), str(value)]
+        )
+    return {"headers": ["Основание в данных компании", "Значение"], "rows": rows} if rows else None
+
+
+def bank_paragraphs(report, draft):
+    result = []
+    if draft.get("bank_view"):
+        result.append(
+            {
+                "text": "Применение аналитики банка к компании — вывод ИИ-аналитика: "
+                + draft["bank_view"],
+                "references": [],
+            }
+        )
+    return result
+
+
+def expert_document_sections(report):
+    """Render canonical opinions and strategy verbatim; no generative editor."""
+    facts = {item["id"]: item for item in report.get("facts", [])}
+    sources = {item["source_id"]: item for item in report.get("sources", [])}
+    blocks = []
+    strategies = report.get("strategy_cards", [])
+    if not strategies:
+        blocks.append(
+            {
+                "id": "strategy",
+                "title": "Инсайты и возможности",
+                "paragraphs": [
+                    {
+                        "text": "Отдельных подтверждённых стратегических инсайтов пока нет.",
+                        "references": [],
+                    }
+                ],
+                "table": None,
+                "items": [],
+            }
+        )
+    for index, card in enumerate(strategies, 1):
+        draft = card["grounding"]["draft"]
+        blocks.append(
+            {
+                "id": "strategy-" + card["id"],
+                "title": f"Стратегический инсайт {index}",
+                "paragraphs": [
+                    {"text": label + draft[field], "references": []}
+                    for field, label in (
+                        ("inference", ""),
+                        ("alternative", "Альтернативный сценарий: "),
+                        ("decision", "Решение: "),
+                        ("verification", "Проверка: "),
+                    )
+                ],
+                "table": card_evidence_table(card),
+                "items": [
+                    {"text": "Экспертное основание " + str(i), "url": "#expert-" + ref}
+                    for i, ref in enumerate(draft["expert_ids"], 1)
+                ]
+                + evidence_links(report, [card["id"]]),
+            }
+        )
+    for block, card in zip(blocks, strategies, strict=False):
+        block["paragraphs"].extend(bank_paragraphs(report, card["grounding"]["draft"]))
+    for index, card in enumerate(report.get("expert_cards", []), 1):
+        draft = card["grounding"]["draft"]
+        linked = [facts[fid] for fid in card["fact_ids"] if fid in facts]
+        source = next((sources[e["source_id"]] for fact in linked for e in fact["evidence"]), {})
+        paragraphs = []
+        if linked:
+            paragraphs.append(
+                {
+                    "text": "Что произошло: " + " ".join(fact["statement"] for fact in linked),
+                    "references": [],
+                }
+            )
+        paragraphs.extend(
+            {"text": label + draft[field], "references": []}
+            for field, label in (
+                ("inference", "Экспертное мнение для компании: "),
+                ("alternative", "Альтернативный сценарий: "),
+                ("decision", "Решение: "),
+                ("verification", "Проверка: "),
+            )
+        )
+        paragraphs.extend(bank_paragraphs(report, draft))
+        table = card_evidence_table(card)
+        blocks.append(
+            {
+                "id": "expert-" + card["id"],
+                "title": source.get("title", f"Экспертное мнение {index}"),
+                "paragraphs": paragraphs,
+                "table": table,
+                "items": evidence_links(report, [card["id"]]),
+            }
+        )
+    all_cards = report.get("strategy_cards", []) + report.get("expert_cards", [])
+    by_block = {
+        ("strategy-" if card in strategies else "expert-") + card["id"]: card for card in all_cards
+    }
+    for block in blocks:
+        takeaway = (
+            by_block.get(block["id"], {})
+            .get("grounding", {})
+            .get("draft", {})
+            .get("client_takeaway")
+        )
+        if takeaway:
+            block["paragraphs"].insert(
+                0, {"text": "Персональный вывод: " + takeaway, "references": []}
+            )
+    bank_by_id = {source["source_id"]: source for source in report.get("bank_sources", [])}
+    quotes = list(
+        dict.fromkeys(
+            (e["source_id"], e["quote"])
+            for card in all_cards
+            for e in card["grounding"]["draft"].get("bank_evidence", [])
+        )
+    )
+    if quotes:
+        blocks.insert(
+            0,
+            {
+                "id": "alfa-bank-analysis",
+                "title": "Аналитика Альфа-Банка",
+                "paragraphs": [
+                    {
+                        "text": bank_by_id[sid]["title"]
+                        + " · "
+                        + (
+                            bank_by_id[sid].get("date_label")
+                            or bank_by_id[sid]["published_at"][:10]
+                        )
+                        + " · стр. "
+                        + str(bank_by_id[sid]["page"])
+                        + ": «"
+                        + quote
+                        + "»",
+                        "references": [],
+                    }
+                    for sid, quote in quotes
+                ]
+                + [
+                    {
+                        "text": (
+                            "Выше — цитаты банка. Персональные выводы ниже сформированы "
+                            "ИИ-аналитиком и не являются индивидуальным заключением "
+                            "Альфа-Банка по компании."
+                        ),
+                        "references": [],
+                    }
+                ],
+                "table": None,
+                "items": [
+                    {
+                        "text": "Оригинал: " + bank_by_id[sid]["title"],
+                        "url": safe_url(bank_by_id[sid].get("url")),
+                    }
+                    for sid in dict.fromkeys(s for s, _ in quotes)
+                ],
+            },
+        )
+    blocks.append(
+        {
+            "id": "limitations",
+            "title": "Основания и границы оценки",
+            "paragraphs": [
+                {
+                    "text": "Экспертные мнения и стратегические инсайты сформированы моделью "
+                    "по указанным источникам и профилю клиента. "
+                    + (
+                        "Позиция банка приведена только в датированных цитатах."
+                        if report.get("bank_sources")
+                        else "Позиция банка не представлена."
+                    ),
+                    "references": [],
+                }
+            ],
+            "table": None,
+            "items": public_limitations(report),
+        }
+    )
+    return blocks
+
+
+def document_sections(report, narrative, fact_check):
+    """Publish the writer's synthesis; evidence and diagnostics stay in the bundle."""
+    if report.get("analysis_mode") == "expert_cards":
+        return expert_document_sections(report)
+    blocks = []
+    for key in NARRATIVE_SECTIONS:
         blocks.append(
             {
                 "id": key,
-                "title": title,
-                "paragraphs": paragraphs or [],
-                "table": table,
-                "items": items or [],
-            }
-        )
-
-    def paragraph(key):
-        item = narrative[key]
-        return [{"text": item["text"], "references": item.get("references", [])}]
-
-    section("summary", SECTION_TITLES["summary"], paragraph("summary"))
-    section(
-        "company",
-        SECTION_TITLES["company_assessment"],
-        paragraph("company_assessment"),
-        {
-            "headers": ["Показатель", "Значение"],
-            "rows": [
-                ["Компания", report["company_id"]],
-                ["Регион", company.get("region") or "Нет данных"],
-                ["Основная деятельность", company.get("okved_name") or "Нет данных"],
-                ["ОКВЭД", company.get("okved_code") or "Нет данных"],
-                ["Выручка за 2025 год", money(company.get("revenue"))],
-                ["Численность по источнику", company.get("workers") or "Нет данных"],
-                [
-                    "Статус группы",
-                    {
-                        "confirmed_large": "Крупная группа подтверждена",
-                        "below_threshold_on_provided_members": (
-                            "Ниже порога по предоставленным участникам"
-                        ),
-                    }.get(company.get("group_status"), "Недостаточно данных"),
+                "title": SECTION_TITLES[key],
+                "paragraphs": [
+                    {"text": text.strip(), "references": narrative[key]["references"]}
+                    for text in re.split(r"\n\s*\n", narrative[key]["text"])
+                    if text.strip()
                 ],
-            ],
-        },
-    )
-    rows = [
-        ["Входящие платежи выборки", money(stats.get("in_total"))],
-        ["Исходящие платежи выборки", money(stats.get("out_total"))],
-        ["Разность наблюдаемых потоков (не прибыль)", money(stats.get("observed_net_flow"))],
-        [
-            "Число плательщиков / получателей",
-            f"{stats.get('in_counterparties', 'Нет данных')} / "
-            f"{stats.get('out_counterparties', 'Нет данных')}",
-        ],
-        [
-            "Покрытие профилями: входящие / исходящие",
-            f"{percent(stats.get('in_profile_coverage'))} / "
-            f"{percent(stats.get('out_profile_coverage'))}",
-        ],
-        ["Доля крупнейшего получателя", percent(stats.get("out_top1_share"))],
-        ["Доля трёх крупнейших получателей", percent(stats.get("out_top3_share"))],
-        [
-            "Конец платёжного периода",
-            company.get("period", {}).get("payment_period_end") or "Не предоставлен",
-        ],
-    ]
-    section(
-        "payments",
-        SECTION_TITLES["payment_assessment"],
-        paragraph("payment_assessment"),
-        {"headers": ["Показатель", "Значение"], "rows": rows},
-    )
-    findings = [
-        {"text": item["explanation"], "references": [item["id"]]}
-        for item in report.get("findings", [])
-    ]
-    section("news", SECTION_TITLES["news_assessment"], paragraph("news_assessment") + findings)
-    actions = [
-        {"text": item["action"] + " Обоснование: " + item["rationale"], "references": [item["id"]]}
-        for item in report.get("recommendations", [])
-    ]
-    if not actions:
-        actions = [
-            {
-                "text": (
-                    "Персональные рекомендации не одобрены. Используйте приведённый ниже "
-                    "порядок уточнения данных."
-                ),
-                "references": [],
+                "table": None,
+                "items": evidence_links(report, narrative[key]["references"]),
             }
-        ]
-    section(
-        "actions",
-        SECTION_TITLES["action_plan"],
-        paragraph("action_plan") + actions,
-        items=[
-            (
-                "Ближайшие рабочие дни: подтвердить географию, направления и виды "
-                "операций компании. Предлагаемый участник — коммерческая служба."
-            ),
-            (
-                "После получения выгрузки: уточнить период платежей и состав "
-                "крупнейших контрагентов. Предлагаемый участник — финансовая служба."
-            ),
-            (
-                "После уточнения данных: повторно оценить применимость найденных "
-                "событий. Это общий порядок проверки, а не подтверждение наличия "
-                "проблемы."
-            ),
-        ],
-    )
-    fact_rows = []
-    for row in fact_check["facts"]:
-        checks = row["checks"]
-        scope = (
-            "Только заголовок"
-            if checks and all(x["title_only"] for x in checks)
-            else "Доступный текст / фрагмент"
         )
-        fact_rows.append(
-            [
-                row["fact_id"],
-                row["statement"],
-                "Цитата подтверждена"
-                if row["verdict"] == "source_supported"
-                else "Не подтверждено",
-                scope,
-                "Не выполнялась",
-            ]
-        )
-    section(
-        "factcheck",
-        "Фактчек и проверка обоснования",
-        [{"text": fact_check["explanation"], "references": []}],
+    sources = [
         {
-            "headers": [
-                "ID",
-                "Утверждение источника",
-                "Проверка по материалу",
-                "Глубина источника",
-                "Независимая проверка",
-            ],
-            "rows": fact_rows or [["—", "Нет одобренных новостных фактов", "—", "—", "—"]],
-        },
-    )
-    section(
-        "limitations",
-        "Ограничения и недостающие сведения",
-        items=public_limitations(report),
-    )
-    source_items = []
-    for source in report.get("sources", []):
-        source_items.append(
+            "text": source.get("source_name", "Источник") + ": " + source["title"],
+            "url": safe_url(source.get("url") or source.get("source_link")),
+        }
+        for source in report.get("sources", [])
+    ]
+    if sources:
+        blocks.append(
             {
-                "text": (
-                    f"{source.get('source_name', 'Источник')}: {source['title']} · "
-                    f"{source.get('published_at', '')[:10]}"
-                ),
-                "url": safe_url(source.get("url") or source.get("source_link")),
-                "id": source["source_id"],
+                "id": "sources",
+                "title": "Источники",
+                "paragraphs": [],
+                "table": None,
+                "items": sources,
             }
         )
-    section(
-        "sources",
-        "Источники",
-        items=source_items or ["В этом запуске новостные источники не получены."],
-    )
     return blocks
 
 
@@ -657,7 +834,9 @@ def render_html(title, report, blocks):
     parts = [
         '<!doctype html><html lang="ru"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        f"<title>{esc(title)}</title><style>{STYLE}</style></head><body><main>",
+        f"<title>{esc(title)}</title><style>{STYLE}"
+        ".bank-analysis { border: 2px solid #ef3124; border-radius: 16px; "
+        "padding: 24px; background: #fff8f7; }</style></head><body><main>",
         f'<header><p class="meta">БИЗНЕС-АНАЛИТИКА · {esc(report["as_of"][:10])}</p>'
         f"<h1>{esc(title)}</h1>",
         '<span class="badge">'
@@ -668,7 +847,8 @@ def render_html(title, report, blocks):
     parts += [f'<li><a href="#{block["id"]}">{esc(block["title"])}</a></li>' for block in blocks]
     parts.append("</ol></nav>")
     for block in blocks:
-        parts.append(f'<section id="{block["id"]}"><h2>{esc(block["title"])}</h2>')
+        style = ' class="bank-analysis"' if block["id"] == "alfa-bank-analysis" else ""
+        parts.append(f'<section id="{block["id"]}"{style}><h2>{esc(block["title"])}</h2>')
         for item in block["paragraphs"]:
             parts.append(f"<p>{esc(item['text'])}</p>")
             if item["references"]:
@@ -704,11 +884,7 @@ def render_html(title, report, blocks):
                 parts.append("<li>" + value + "</li>")
             parts.append("</ul>")
         parts.append("</section>")
-    parts.append(
-        "<footer>Утверждения источников, интерпретации модели и сведения "
-        "профиля разделены. Отчёт не представляет позицию банка. Для PDF "
-        "используйте печать браузера.</footer></main></body></html>"
-    )
+    parts.append("</main></body></html>")
     return "".join(parts)
 
 
@@ -725,6 +901,7 @@ def publish(report, draft=None, editorial_review=None):
         "title": title,
         "language": "ru",
         "ready": True,
+        "synthesis_ready": all(item["approved"] for item in checks),
         "editorial_status": "model_checked"
         if all(x["approved"] for x in checks)
         else "mixed"
@@ -737,6 +914,10 @@ def publish(report, draft=None, editorial_review=None):
         "markdown": render_markdown(title, blocks),
         "html": render_html(title, report, blocks),
     }
+    if report.get("analysis_mode") == "expert_cards":
+        final["editorial_status"] = "canonical_cards"
+        final["synthesis_ready"] = bool(report.get("strategy_cards"))
+        final["editorial_checks"] = []
     report["final_report"] = final
     report["fact_check"] = fact_check
     return report

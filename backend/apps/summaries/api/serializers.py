@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
-from ..models import Summary
+from agent.completion import with_completion
+
+from ..models import Feedback, Summary
 
 
 class StartSummarySerializer(serializers.Serializer):
@@ -33,11 +35,15 @@ class StepSerializer(serializers.Serializer):
     title = serializers.CharField()
     detail = serializers.CharField(required=False)
     duration_ms = serializers.IntegerField(required=False)
+    started_at = serializers.DateTimeField(required=False)
+    finished_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
 class RunSnapshotSerializer(serializers.Serializer):
     run_id = serializers.CharField()
     kind = serializers.CharField()
+    started_at = serializers.DateTimeField()
+    finished_at = serializers.DateTimeField(allow_null=True)
     status = serializers.CharField()
     steps = StepSerializer(many=True)
     duration_ms = serializers.IntegerField(allow_null=True)
@@ -53,13 +59,36 @@ class MessageSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
+class FeedbackSerializer(serializers.Serializer):
+    message_id = serializers.RegexField(
+        r"^[0-9]{1,18}$",
+        required=False,
+        allow_null=True,
+        help_text="Ответ на вопрос; без него оценивается вся сводка",
+    )
+    verdict = serializers.ChoiceField(choices=Feedback.Verdict.choices)
+    reasons = serializers.ListField(
+        child=serializers.ChoiceField(choices=Feedback.Reason.choices),
+        required=False,
+        max_length=len(Feedback.Reason.choices),
+        help_text="Что не так — только для оценки not_useful",
+    )
+    comment = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+
+
 class SummaryDetailSerializer(serializers.Serializer):
     id = serializers.CharField()
     title = serializers.CharField()
     created_at = serializers.DateTimeField()
-    result = serializers.DictField(allow_null=True, help_text="Сводка v2; null, пока готовится")
+    result = serializers.SerializerMethodField(
+        allow_null=True, help_text="Сводка; null, пока готовится"
+    )
     run = RunSnapshotSerializer(allow_null=True)
     messages = MessageSerializer(many=True)
     pending_run_id = serializers.CharField(
         allow_null=True, help_text="Ответ на вопрос, который ещё готовится"
     )
+    feedback = FeedbackSerializer(many=True, help_text="Оценки клиента: сводки и ответов")
+
+    def get_result(self, detail: dict) -> dict | None:
+        return with_completion(detail.get("result"))

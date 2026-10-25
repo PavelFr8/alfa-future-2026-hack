@@ -38,18 +38,33 @@ def analysis_runner():
             raise ValueError
         if url.query or url.fragment:
             raise ValueError
+        pipeline = os.environ.get("LLM_PIPELINE", "expert").strip()
         timeout = float(os.environ.get("LLM_TIMEOUT_SECONDS", "60"))
         effort = os.environ.get("LLM_REASONING_EFFORT", "").strip()
-        if not effort and model.startswith("deepseek/"):
+        if not effort and model.startswith(("deepseek/", "z-ai/glm-")):
             effort = "none"
         if effort not in {"", "none", "low", "high", "max"}:
             raise ValueError
-        output_tokens = int(os.environ.get("LLM_MAX_OUTPUT_TOKENS", "3000"))
+        review_effort = os.environ.get("LLM_REVIEW_REASONING_EFFORT", effort).strip()
+        if review_effort not in {"", "none", "low", "high", "max"}:
+            raise ValueError
+        strategy_effort = os.environ.get(
+            "LLM_STRATEGY_REASONING_EFFORT", "high" if pipeline == "expert" else effort
+        ).strip()
+        if strategy_effort not in {"", "none", "low", "high", "max"}:
+            raise ValueError
+        output_tokens = int(
+            os.environ.get("LLM_MAX_OUTPUT_TOKENS", "8000" if pipeline == "expert" else "5000")
+        )
+        if pipeline not in {"expert", "grounded", "legacy"}:
+            raise ValueError
         schema_repairs = int(os.environ.get("LLM_SCHEMA_REPAIRS", "1"))
         if schema_repairs not in (0, 1):
             raise ValueError
-        total_tokens = int(os.environ.get("LLM_MAX_TOTAL_TOKENS", "60000"))
-        if not 256 <= output_tokens <= 5000 or not (
+        total_tokens = int(
+            os.environ.get("LLM_MAX_TOTAL_TOKENS", "200000" if pipeline == "expert" else "60000")
+        )
+        if not 256 <= output_tokens <= 16000 or not (
             total_tokens == 0 or 5000 <= total_tokens <= 200000
         ):
             raise ValueError
@@ -72,8 +87,26 @@ def analysis_runner():
                 cache=caches["llm"],
             ),
             CompanyNewsTools(),
+            review_llm=GatewayLLM(
+                client,
+                api_key=key,
+                base_url=base_url,
+                model=model,
+                max_tokens=output_tokens,
+                reasoning_effort=review_effort or None,
+            ),
+            strategy_llm=GatewayLLM(
+                client,
+                api_key=key,
+                base_url=base_url,
+                model=model,
+                max_tokens=output_tokens,
+                reasoning_effort=strategy_effort or None,
+            ),
             max_total_tokens=total_tokens or None,
             max_schema_repairs=schema_repairs,
             partial_on_model_error=True,
             publish_report=True,
+            grounded=pipeline in {"expert", "grounded"},
+            expert_pipeline=pipeline == "expert",
         )

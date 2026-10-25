@@ -23,6 +23,14 @@ def usage_summary(report):
         "company_id": report["company_id"],
         "run_id": report["run_id"],
         "calls": len(stages),
+        "unknown_usage_calls": sum(
+            item.get("usage_unknown", False) or "total_tokens" not in item.get("usage", {})
+            for item in report.get("trace", [])
+        ),
+        "total_tokens_known": all(
+            not item.get("usage_unknown", False) and "total_tokens" in item.get("usage", {})
+            for item in report.get("trace", [])
+        ),
         **{
             key: sum(item.get(key, 0) for item in stages)
             for key in ("prompt_tokens", "completion_tokens", "total_tokens")
@@ -77,7 +85,7 @@ def save_bundle(report: dict, root: Path) -> dict:
         payloads = {
             "analysis.json": data,
             "fact_check.json": report["fact_check"],
-            "sources.json": report.get("sources", []),
+            "sources.json": report.get("sources", []) + report.get("bank_sources", []),
             "usage.json": usage_summary(report),
             "trace.json": report.get("trace", []),
         }

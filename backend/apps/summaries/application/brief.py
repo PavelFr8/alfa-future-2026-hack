@@ -74,7 +74,6 @@ def topic_leaders_first[Event: HasTopic](events: Iterable[Event]) -> list[Event]
 
 @dataclass(frozen=True)
 class Brief:
-    company_id: str
     company_title: str
     industry: str
     region: str
@@ -84,6 +83,7 @@ class Brief:
     period_to: date
     topics: tuple[BriefTopic, ...]
     events: tuple[BriefEvent, ...]
+    company_id: str = ""
 
     def topic(self, topic_id: str) -> BriefTopic | None:
         return next((topic for topic in self.topics if topic.id == topic_id), None)

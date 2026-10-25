@@ -19,17 +19,13 @@ import httpx
 from agent.bank_search.corpus import PAGE, CorpusError
 
 VISION_MODEL = "qwen/qwen3-vl-30b-a3b-instruct"
-PAGE_TOKENS = 6000
-# The model occasionally loops: it repeats a table block or emits "*?*?*?" until the limit,
-# sometimes inventing rows. Such a page is asked again. A repetition penalty is not used:
-# it hurts real tables, where "|" and "%" repeat, and turns loops into garbage that stops.
-ATTEMPT_PAUSES = (1, 2, 4, 8)
+# Real pages take 1.5-2.5 thousand tokens; a looping answer is cut off sooner and cheaper.
+PAGE_TOKENS = 4000
 # Real pages of the case PDFs compress to 0.26-0.39 of their size, looping ones to ~0.13.
 MIN_COMPRESSION_RATIO = 0.2
 SHORT_PAGE_CHARS = 500
 # A dense page takes the model about 45 s; four at a time keep 64 pages near ten minutes.
 PARALLEL_PAGES = 4
-# Charts are where the model loops: asked for their labels, it lists every bar and point.
 PROMPT = (
     "Перепиши дословно весь текст этой страницы аналитического отчёта Альфа-Банка: "
     "заголовки, абзацы, сноски. Таблицы — построчно, ячейки через « | ». У графиков выпиши "
@@ -37,6 +33,23 @@ PROMPT = (
     "Числа, даты, проценты и единицы переноси точно как на странице. "
     "Ничего не добавляй, не пересказывай и не переводи. Выведи только текст страницы."
 )
+STRICT_PROMPT = (
+    "Перепиши дословно текст этой страницы аналитического отчёта Альфа-Банка: заголовки, "
+    "абзацы, сноски и таблицы (таблицы построчно, ячейки через « | »). Графики не "
+    "расшифровывай: для каждого напиши одну строку «График: <заголовок>». Числа, даты и "
+    "проценты переноси точно. Ничего не добавляй и не пересказывай. Выведи только текст."
+)
+# The model sometimes loops on a chart, turning it into an endless "| | |" table, and with
+# temperature 0 it loops the same way every time. Later attempts skip chart details and
+# add a little randomness; a repetition penalty is not used — it breaks real tables.
+ATTEMPTS = (
+    (PROMPT, 0),
+    (STRICT_PROMPT, 0.3),
+    (STRICT_PROMPT, 0.5),
+    (STRICT_PROMPT, 0.3),
+    (STRICT_PROMPT, 0.5),
+)
+ATTEMPT_PAUSE = 1
 
 
 def page_images(pdf: Path) -> list[bytes]:
@@ -66,22 +79,24 @@ class VisionReader:
 
     def __call__(self, image: bytes) -> str:
         picture = "data:image/jpeg;base64," + base64.b64encode(image).decode()
-        request = {
-            "model": self.model,
-            "temperature": 0,
-            "max_tokens": PAGE_TOKENS,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": PROMPT},
-                        {"type": "image_url", "image_url": {"url": picture}},
-                    ],
-                }
-            ],
-        }
         problem = "нет ответа"
-        for pause in (*ATTEMPT_PAUSES, None):
+        for attempt, (prompt, temperature) in enumerate(ATTEMPTS):
+            if attempt:
+                time.sleep(ATTEMPT_PAUSE)
+            request = {
+                "model": self.model,
+                "temperature": temperature,
+                "max_tokens": PAGE_TOKENS,
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": picture}},
+                        ],
+                    }
+                ],
+            }
             try:
                 response = self.client.post(
                     self.url, headers={"Authorization": f"Bearer {self.api_key}"}, json=request
@@ -91,7 +106,7 @@ class VisionReader:
                     text = (choice["message"]["content"] or "").strip()
                     if choice.get("finish_reason") != "stop":
                         problem = f"ответ не завершён ({choice.get('finish_reason')})"
-                    elif not text or "�" in text:
+                    elif not text or "\ufffd" in text:
                         problem = "пустой или повреждённый текст"
                     elif looping(text):
                         problem = "текст зациклился"
@@ -101,8 +116,6 @@ class VisionReader:
                     problem = f"HTTP {response.status_code}"
             except (httpx.HTTPError, ValueError, KeyError, IndexError) as error:
                 problem = type(error).__name__
-            if pause is not None:
-                time.sleep(pause)
         raise CorpusError(f"модель распознавания не прочитала страницу: {problem}")
 
 

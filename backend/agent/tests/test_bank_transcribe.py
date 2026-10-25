@@ -71,14 +71,24 @@ REAL_PAGE = (
 LOOPED_PAGE = "Таблица 1: Ключевые показатели\n" + "| Инфляция | ** |\n" * 60 + "*?" * 200
 
 
-def test_looping_answer_is_asked_again(monkeypatch):
-    monkeypatch.setattr(module, "ATTEMPT_PAUSES", (0, 0))
+def test_looping_answer_is_asked_again_without_chart_details(monkeypatch):
+    monkeypatch.setattr(module, "ATTEMPT_PAUSE", 0)
     seen = []
-    reader = gateway([("length", "1 1 1 1 1"), ("stop", LOOPED_PAGE), ("stop", REAL_PAGE)], seen)
+    reader = gateway([("length", "| | | |"), ("stop", LOOPED_PAGE), ("stop", REAL_PAGE)], seen)
 
     assert reader(b"jpeg") == REAL_PAGE
-    assert len(seen) == 3
+    prompts = [request["messages"][0]["content"][0]["text"] for request in seen]
+    assert prompts == [module.PROMPT, module.STRICT_PROMPT, module.STRICT_PROMPT]
+    # С нулевой температурой модель зацикливается одинаково — повтор идёт с небольшой.
+    assert seen[0]["temperature"] == 0 and seen[1]["temperature"] > 0
     assert seen[0]["messages"][0]["content"][1]["image_url"]["url"].startswith("data:image/jpeg")
+
+
+def test_answer_with_broken_characters_is_asked_again(monkeypatch):
+    monkeypatch.setattr(module, "ATTEMPT_PAUSE", 0)
+    reader = gateway([("stop", "Ставка " + chr(0xFFFD) + " 14%"), ("stop", REAL_PAGE)])
+
+    assert reader(b"jpeg") == REAL_PAGE
 
 
 def test_transcript_from_an_earlier_run_is_kept_only_without_looping_pages(scanned_pdf):
@@ -93,8 +103,8 @@ def test_transcript_from_an_earlier_run_is_kept_only_without_looping_pages(scann
 
 
 def test_page_that_never_finishes_names_its_file_and_number(monkeypatch, scanned_pdf):
-    monkeypatch.setattr(module, "ATTEMPT_PAUSES", (0,))
-    reader = gateway([("length", "…")] * 4)
+    monkeypatch.setattr(module, "ATTEMPT_PAUSE", 0)
+    reader = gateway([("length", "…")] * len(module.ATTEMPTS) * 2)
 
     with pytest.raises(CorpusError, match=r"Report\.pdf, страница \d: .*length"):
         transcribe(scanned_pdf, 2, reader)

@@ -8,6 +8,7 @@ from agent.llm import AgentError
 from agent.reporting import check_sources, expert_document_sections, publish
 from agent.tools.company_news import CompanyNewsTools, ResearchContext, select_excerpt
 
+from ..application.offers import pick_offers
 from ..application.progress import StepFailed, StepStatus
 
 
@@ -162,6 +163,7 @@ def summary_payload(report, brief):
         "suggested_questions": [],
         "expert_analysis": deepcopy(report),
         "expert_sections": expert_document_sections(report),
+        "offers": pick_offers(report),
     }
 
 

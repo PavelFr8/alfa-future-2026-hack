@@ -41,7 +41,7 @@ export function renderReport(result, { chain, getMessages, feedback = null }) {
     result.generator === 'draft' ? draftNotice() : null,
     coverageSection(result),
     highlights(result, sources),
-    ...(result.expert_analysis ? [renderExpertAnalysis(result.expert_analysis, result.expert_sections)] : [
+    ...(result.expert_analysis ? [renderExpertAnalysis(result.expert_analysis, result.expert_sections, result.offers)] : [
       findings(result, sources), actions(result, sources), events(result, sources)]),
     createFeedback({ summaryId: result.id, saved: feedback }),
     sourceList(result),

@@ -42,7 +42,21 @@ function bankAnalysis(report, cards, sources) {
     h('p', { class: 'expert-bank__scope' }, 'Выше — цитаты из датированных материалов банка. Персональные выводы ниже сформированы ИИ-аналитиком и не являются индивидуальной оценкой компании Альфа-Банком.'));
 }
 
-function opinion(card, report, sections, sources, strategy) {
+// Нативная реклама: продукт к выводу подбирает код по каталогу, а не модель. Блок отделён
+// от выводов ИИ и от аналитики банка и подписан как реклама.
+function offerBlock(offer) {
+  const url = safeUrl(offer.url);
+  return h('aside', { class: 'expert-offer', 'aria-label': `Реклама: ${offer.title}` },
+    h('p', { class: 'expert-offer__label' }, 'Реклама · АО «Альфа-Банк»'),
+    h('h4', {}, offer.title),
+    h('p', {}, offer.text),
+    h('p', { class: 'expert-offer__reason' }, offer.reason),
+    url
+      ? h('a', { class: 'expert-offer__link', href: url, target: '_blank', rel: 'noopener noreferrer sponsored' }, 'Подробнее на сайте банка')
+      : h('p', { class: 'expert-offer__reason' }, 'Условия расскажет ваш менеджер.'));
+}
+
+function opinion(card, report, sections, sources, strategy, offer) {
   const draft = card.grounding.draft;
   const facts = report.facts.filter(f => card.fact_ids.includes(f.id));
   const source = facts.flatMap(f => f.evidence).map(e => sources.get(e.source_id)).find(Boolean);
@@ -58,6 +72,7 @@ function opinion(card, report, sections, sources, strategy) {
     draft.client_takeaway ? h('details', { class: 'expert-detail' }, h('summary', {}, 'Почему это важно: механизм и последствия'), h('p', {}, draft.inference)) : null,
     field('Что делать', draft.decision, 'expert-field--action'),
     field('Следующий шаг и критерий решения', draft.verification, 'expert-field--next'),
+    offer ? offerBlock(offer) : null,
     h('details', { class: 'expert-detail' }, h('summary', {}, 'Когда вывод изменится'), h('p', {}, draft.alternative)),
     draft.bank_view ? h('div', { class: 'expert-bank-application' },
       h('p', { class: 'expert-eyebrow' }, 'АНАЛИТИКА АЛЬФА-БАНКА'),
@@ -74,8 +89,9 @@ function opinion(card, report, sections, sources, strategy) {
     })));
 }
 
-export function renderExpertAnalysis(report, sections = []) {
+export function renderExpertAnalysis(report, sections = [], offers = []) {
   const sources = new Map([...report.sources, ...report.bank_sources].map(s => [s.source_id, s]));
+  const offerFor = new Map(offers.map(offer => [offer.card_id, offer]));
   const cards = [...report.expert_cards, ...report.strategy_cards];
   const uncovered = uncoveredNewsFacts(report);
   const excluded = (report.excluded_events || []).filter(e => e.attempts === 2);
@@ -99,12 +115,12 @@ export function renderExpertAnalysis(report, sections = []) {
         ].map(([value, label]) => h('div', {}, h('strong', {}, String(value)), h('span', {}, label)))),
       h('div', { class: 'expert-section-title' }, h('h3', {}, 'Инсайты и возможности для компании'),
         h('p', {}, 'Приоритеты и следующие шаги на основе проверенных новостей и профиля бизнеса.')),
-      ...report.strategy_cards.map(c => opinion(c, report, sections, sources, true)),
+      ...report.strategy_cards.map(c => opinion(c, report, sections, sources, true, offerFor.get(c.id))),
       !report.strategy_cards.length ? h('p', {}, 'Подтверждённых стратегических выводов пока нет. Проверенные персональные разборы приведены ниже.') : null,
       bankAnalysis(report, cards, sources)),
     h('div', { class: 'expert-section-title', id: 'expert-personal-title' }, h('h2', {}, 'Персональные выводы по новостям'),
       h('p', {}, 'Что событие меняет именно для вашей компании и какой шаг стоит сделать.')),
-    ...report.expert_cards.map(c => opinion(c, report, sections, sources, false)),
+    ...report.expert_cards.map(c => opinion(c, report, sections, sources, false, offerFor.get(c.id))),
     uncovered.length ? h('details', { class: 'expert-detail expert-uncovered' },
       h('summary', {}, 'Новости без подтверждённого персонального вывода'),
       h('p', {}, 'Интерпретации этих фактов не прошли проверку. Неподтверждённые рекомендации не показаны.'),

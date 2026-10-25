@@ -46,6 +46,20 @@ export function formatNumber(value) {
   return numbers.format(value);
 }
 
+const oneDecimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+
+// «39,8 млрд ₽», «760 млн ₽» — выручка компаний.
+export function formatRubles(value) {
+  if (value >= 1e9) return `${oneDecimal.format(value / 1e9)} млрд ₽`;
+  if (value >= 1e6) return `${oneDecimal.format(value / 1e6)} млн ₽`;
+  return `${numbers.format(value)} ₽`;
+}
+
+// «17%», а совсем малую долю — «меньше 1%»: «0%» читается как «нет вовсе».
+export function formatShare(value) {
+  return value < 0.005 ? 'меньше 1%' : `${Math.round(value * 100)}%`;
+}
+
 // Календарный день по Москве: «2026-10-20».
 export function moscowDay(value) {
   return calendarDay.format(new Date(value));

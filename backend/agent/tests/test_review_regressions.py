@@ -206,9 +206,10 @@ def test_strategy_review_failure_passes_previous_draft_to_remaining_attempt():
             review(["I101"]),
         ]
     )
-    result = Orchestrator(llm, Tools(), expert_pipeline=True, partial_on_model_error=True).run(
-        "U_1"
-    )
+    # Без общего лимита: тест о повторной попытке стратега, а не о бюджете токенов.
+    result = Orchestrator(
+        llm, Tools(), expert_pipeline=True, partial_on_model_error=True, max_total_tokens=None
+    ).run("U_1")
     attempts = [
         payload
         for _, payload in llm.calls

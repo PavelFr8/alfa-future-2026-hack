@@ -203,7 +203,9 @@ ANALYSIS_REPORTS_DIR = Path(
     os.environ.get("ANALYSIS_REPORTS_DIR", str(BASE_DIR.parent / "artifacts" / "reports"))
 )
 
-SUMMARY_EVENTS_FOR_AGENT = int(os.environ.get("SUMMARY_EVENTS_FOR_AGENT", "20"))
+# Эксперт разбирает каждое событие отдельным вызовом модели (~17 тыс. токенов), поэтому 20
+# событий — около миллиона токенов и 15 минут; шесть дают полную сводку за 5–6 минут.
+SUMMARY_EVENTS_FOR_AGENT = int(os.environ.get("SUMMARY_EVENTS_FOR_AGENT", "6"))
 if not 1 <= SUMMARY_EVENTS_FOR_AGENT <= 20:
     raise ImproperlyConfigured("SUMMARY_EVENTS_FOR_AGENT must be between 1 and 20.")
 

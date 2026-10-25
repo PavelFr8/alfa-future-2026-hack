@@ -148,9 +148,12 @@ docker compose exec backend python manage.py create_client ivanov --company U_75
 Аналитика Альфа-Банка и применение её к компании выделены отдельно; вывод ИИ не выдаётся
 за мнение банка. PDF доступны авторизованному клиенту с проверкой целостности файла.
 
-Модель и настройки — в `.env.example`. `LLM_MAX_TOTAL_TOKENS=0` отключает суммарный
-токенный бюджет; ограничения одного ответа и числа вызовов сохраняются. Отбор событий
-задаёт `SUMMARY_EVENTS_FOR_AGENT` (1–20). Детали: [архитектура агента](backend/agent/README.md).
+Модель и настройки — в `.env.example`. Каждое событие эксперт разбирает отдельным вызовом
+модели (около 17 тыс. токенов), поэтому агенту по умолчанию передаётся 6 событий
+(`SUMMARY_EVENTS_FOR_AGENT`, 1–20): полная сводка за 5–6 минут и около 350 тыс. токенов.
+`LLM_MAX_TOTAL_TOKENS=0` отключает суммарный бюджет: с потолком 200 тыс. агент не успевал
+доработать выводы после ревьюера. Ограничения одного ответа и числа вызовов сохраняются.
+Детали: [архитектура агента](backend/agent/README.md).
 
 ```bash
 python3 scripts/analyze_company.py U_76 --limit 3
@@ -365,7 +368,8 @@ Basic-аутентификацию API не принимает: через не�
 | `DEMO_ACCOUNTS_VISIBLE` | `false` | список демо-клиентов на экране входа |
 | `LLM_API_KEY` | пусто | ключ шлюза для экспертных сводок |
 | `LLM_BASE_URL`, `LLM_MODEL` | см. `.env.example` | шлюз и модель (`z-ai/glm-5.3-flash`) |
-| `LLM_MAX_TOTAL_TOKENS` | `200000` в `.env.example` | потолок токенов на одну сводку |
+| `LLM_MAX_TOTAL_TOKENS` | `0` в `.env.example` | потолок токенов на одну сводку; `0` — без потолка |
+| `SUMMARY_EVENTS_FOR_AGENT` | `6` | сколько событий разбирает агент, 1–20 |
 | `LLM_VISION_MODEL` | `qwen/qwen3-vl-30b-a3b-instruct` | распознавание сканов PDF аналитики банка |
 | `LLM_CACHE_SECONDS` | `86400` | сколько хранить ответ модели на одинаковый запрос; `0` — не кэшировать |
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_REASONING_EFFORT`, `LLM_SCHEMA_REPAIRS` | см. `backend/agent/README.md` | тонкая настройка шлюза |

@@ -63,6 +63,9 @@ if os.environ.get("DATABASE_ENGINE") == "sqlite":
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": os.environ.get("SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
+            # Темы грузятся в несколько потоков, и каждый пишет статьи. По умолчанию SQLite
+            # ждёт блокировку 5 секунд, и на большой базе шаг сводки падал с «database is locked».
+            "OPTIONS": {"timeout": 20},
         }
     }
 else:

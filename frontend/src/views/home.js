@@ -42,7 +42,8 @@ function startCard(lastReady, onStart) {
       h('p', { class: 'start-card__text' }, 'Соберу новости по вашим темам, отберу важное для компании и покажу риски и возможности — с источником для каждого вывода.'),
       h('button', { type: 'button', class: 'button button--primary button--large', onClick: onStart }, 'Получить сводку'),
       h('ul', { class: 'start-card__facts' },
-        h('li', {}, icon('clock'), 'Около минуты'),
+        // Эксперт разбирает каждое событие отдельно, а ревьюер проверяет: живой замер — 9 минут.
+        h('li', {}, icon('clock'), 'Около 10 минут'),
         h('li', {}, icon('eye'), 'Видно каждый шаг'),
         h('li', {}, icon('shield'), 'Только подтверждённые ссылки'))),
     lastReady

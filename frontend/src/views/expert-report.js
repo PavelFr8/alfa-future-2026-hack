@@ -1,4 +1,5 @@
 // Verified text is presented directly: no summarisation or rewriting at render time.
+import { partialAnalysisMessage } from '../expert-status.js';
 import { h, safeUrl } from '../dom.js';
 
 const LABELS = { risk: 'Риск для компании', opportunity: 'Возможность для компании', neutral: 'Контекст для компании' };
@@ -74,7 +75,7 @@ export function renderExpertAnalysis(report, sections = []) {
   const uncovered = report.facts.filter(f => !covered.has(f.id) && !f.evidence.some(e => coveredSources.has(e.source_id)));
   return h('section', { class: 'expert-report' },
     report.status === 'partial' ? h('div', { class: 'notice notice--warning', role: 'status' },
-      h('p', {}, 'Анализ готов частично. Показаны только проверенные выводы; по части событий подтверждённого разбора пока нет.'),
+      h('p', {}, partialAnalysisMessage(report)),
       h('a', { href: '#/new' }, 'Повторить анализ')) : null,
     report.coverage ? h('p', { class: 'expert-coverage' },
       `Передано в разбор: ${report.coverage.selected_publications} публикаций. Подтверждено: ${report.coverage.verified_facts} фактов из ${report.coverage.supporting_publications} публикаций. Персональных разборов: ${report.coverage.personal_opinions}; стратегических выводов: ${report.coverage.strategic_insights}.`) : null,

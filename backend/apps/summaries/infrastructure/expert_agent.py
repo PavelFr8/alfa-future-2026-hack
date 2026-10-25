@@ -62,15 +62,10 @@ class ExpertAgent:
                 runner.require_client_takeaway = True
                 runner.tools = BriefTools(brief)
                 runner.publish_report = False
-                current_role = ["researcher"]
-
-                def on_role(role):
-                    current_role[0] = role
-                    self._progress(role, progress)
-
-                runner.progress_callback = on_role
+                stages = AgentStages(progress)
+                runner.stage_callback = stages
                 for client in (runner.llm, runner.review_llm, runner.strategy_llm):
-                    client.before_request = lambda: self._progress(current_role[0], progress)
+                    client.before_request = stages.heartbeat
                 report = runner.run(brief.company_id, limit=min(20, max(1, len(brief.events))))
         except AgentError as error:
             raise StepFailed("expert", str(error)) from None
@@ -85,20 +80,6 @@ class ExpertAgent:
             else "Экспертный анализ проверен",
         )
         return summary_payload(publish(report), brief)
-
-    @staticmethod
-    def _progress(role, progress):
-        progress.check_cancelled()
-        titles = {
-            "planner": "Определяю фокус анализа",
-            "researcher": "Проверяю факты новостей",
-            "news_expert": "Разбираю влияние события на компанию",
-            "reasoner": "Анализирую профиль компании",
-            "reasoned_reviewer": "Проверяю экспертные выводы",
-            "strategist": "Формирую инсайты и возможности",
-            "strategy_reviewer": "Проверяю стратегические выводы",
-        }
-        progress.step("expert", StepStatus.RUNNING, titles.get(role, "Проверяю анализ"))
 
     def answer(self, question, news, progress):
         from .followup import answer_question
@@ -181,3 +162,50 @@ def summary_payload(report, brief):
         "expert_analysis": deepcopy(report),
         "expert_sections": expert_document_sections(report),
     }
+
+
+class AgentStages:
+    """Separate persisted rows for every agent invocation and review round."""
+
+    TITLES = {
+        "revision": "Ревьюер вернул анализ на доработку",
+        "planner": "Определяю фокус анализа",
+        "researcher": "Проверяю факты новостей",
+        "news_expert": "Разбираю влияние события на компанию",
+        "reasoner": "Анализирую профиль компании",
+        "reasoned_reviewer": "Ревьюер проверяет экспертные выводы",
+        "strategist": "Формирую инсайты и возможности",
+        "strategy_reviewer": "Ревьюер проверяет стратегические выводы",
+    }
+
+    def __init__(self, progress):
+        self.progress = progress
+        self.current = None
+        self.seen = set()
+        self.labels = {}
+
+    def __call__(self, event):
+        self.progress.check_cancelled()
+        role, identifier = event["role"], event["id"]
+        if identifier not in self.labels:
+            key = (role, tuple(event.get("card_ids", [])))
+            title = self.TITLES.get(role, "Проверяю анализ")
+            if key in self.seen:
+                title = "Повторный этап: " + title.lower()
+            self.labels[identifier] = title
+            self.seen.add(key)
+        detail = event.get("detail", "")
+        if event.get("card_ids"):
+            detail = f"Выводов в этой группе: {len(event['card_ids'])}."
+        if event.get("rejected_ids"):
+            detail = f"Возвращено на доработку: {len(event['rejected_ids'])}."
+        status = StepStatus(event["status"])
+        if status is StepStatus.WARNING and not event.get("detail"):
+            detail = "Этап не завершён. Непроверенные выводы не будут опубликованы."
+        self.current = (identifier, status, self.labels[identifier], detail)
+        self.progress.step(*self.current)
+
+    def heartbeat(self):
+        self.progress.check_cancelled()
+        if self.current and self.current[1] is StepStatus.RUNNING:
+            self.progress.step(*self.current)

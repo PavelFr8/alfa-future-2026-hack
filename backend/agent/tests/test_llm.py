@@ -229,3 +229,13 @@ def test_review_and_strategy_clients_remain_uncached_when_efforts_match(monkeypa
         assert runner.strategy_llm is not runner.llm
         assert runner.review_llm.cache is None
         assert runner.strategy_llm.cache is None
+
+
+def test_rejected_schema_reply_can_be_evicted_from_cache():
+    cache = DictCache()
+    cache.delete = lambda key: cache.values.pop(key, None)
+    llm = GatewayLLM(None, api_key="k", base_url="https://example.org", model="m", cache=cache)
+    key = llm._cache_key("system", {"company": "one"})
+    cache.set(key, {"data": {"invalid": True}, "usage": {}})
+    llm.discard("system", {"company": "one"})
+    assert cache.get(key) is None

@@ -66,3 +66,11 @@ def test_additional_detail_of_already_interpreted_publication_does_not_require_n
     assert result["status"] == "completed"
     assert result["coverage"]["uninterpreted_fact_ids"] == []
     assert result["coverage"]["directly_referenced_facts"] == 1
+
+
+def test_recovered_batch_failure_does_not_mark_finished_report_partial():
+    item = report()
+    item["trace"] = [
+        {"role": "reasoned_reviewer", "error": "incomplete_completion", "recovered": True}
+    ]
+    assert analysis_completion(item)["status"] == "completed"

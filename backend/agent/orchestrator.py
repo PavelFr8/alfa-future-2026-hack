@@ -267,7 +267,48 @@ class Orchestrator(ExpertWorkflow):
         self.graph = graph.compile()
 
     def _step(self, role, schema, payload, trace):
-        """Validate every response; allow only the configured global schema repair."""
+        """Expose each call as a separate lifecycle, including bounded repairs."""
+        operation_id = f"agent-{uuid.uuid4().hex[:12]}"
+        callback = getattr(self, "stage_callback", None)
+        card_ids = (
+            [payload["event_id"]]
+            if payload.get("event_id")
+            else [card["id"] for card in payload.get("findings", [])]
+        )
+        start = len(trace)
+        metadata = {"id": operation_id, "role": role, "card_ids": card_ids}
+        if callback:
+            callback({**metadata, "status": "running"})
+        try:
+            result = self._perform_step(role, schema, payload, trace)
+        except IncompleteAnalysis as error:
+            if len(trace) == start:
+                trace.append({"role": role, "duration_ms": 0, "budget_tokens": 0})
+            trace[-1].setdefault("error", "stage_incomplete")
+            error.trace = list(trace)
+            if callback:
+                callback({**metadata, "status": "warning"})
+            raise
+        except Exception:
+            if callback:
+                callback({**metadata, "status": "warning"})
+            raise
+        else:
+            if callback:
+                checks = result.get("assessments", [])
+                rejected = [
+                    row["id"]
+                    for row in checks
+                    if not all(row[key]["supported"] for key in CHECK_DIMENSIONS)
+                ]
+                callback({**metadata, "status": "done", "rejected_ids": rejected})
+            return result
+        finally:
+            for entry in trace[start:]:
+                entry.update(operation_id=operation_id, card_ids=card_ids)
+
+    def _perform_step(self, role, schema, payload, trace):
+        """Validate responses; expert cards get a bounded local repair, legacy runs a global one."""
         callback = getattr(self, "progress_callback", None)
         if callback:
             callback(role)
@@ -374,9 +415,10 @@ class Orchestrator(ExpertWorkflow):
             payload = {**payload, "allowed_references": list(payload["claims"])}
         request_payload = payload
         json_retries = 0
+        step_trace_start = len(trace)
         while True:
             call_limit = (
-                47
+                96
                 if self.expert_pipeline
                 else (5 if self.grounded else 9) + (2 if self.publish_report else 0)
             )
@@ -468,10 +510,16 @@ class Orchestrator(ExpertWorkflow):
                     else [],
                 }
             )
-            repairs_used = sum(bool(item.get("validation_errors")) for item in trace)
+            repairs_used = sum(
+                bool(item.get("validation_errors"))
+                for item in (trace[step_trace_start:] if self.expert_pipeline else trace)
+            )
             trace.append(entry)
             if valid:
                 return dict(form.validated_data)
+            discard = getattr(llm, "discard", None)
+            if discard:
+                discard(system, request_payload)
             errors = (schema_errors or validation_paths(form.errors))[:20]
             entry["validation_errors"] = errors
             if repairs_used >= self.max_schema_repairs:
@@ -797,6 +845,10 @@ class Orchestrator(ExpertWorkflow):
         findings = [item for item in all_findings if item["id"] not in locked_ids]
         if (not findings and not facts) or (self.expert_pipeline and locked_ids and not findings):
             result = {"approved_fact_ids": [], "assessments": [], "issues": []}
+        elif self.expert_pipeline and len(findings) > 3:
+            from agent.review_batches import review_batches
+
+            result = review_batches(self, state, findings, locked_ids, trace)
         else:
             cited_sources = {e["source_id"] for fact in facts for e in fact["evidence"]}
             result = self._step(
@@ -848,6 +900,13 @@ class Orchestrator(ExpertWorkflow):
             for check in result["assessments"]
             if all(check[key]["supported"] for key in CHECK_DIMENSIONS)
         ]
+        for entry in trace:
+            if (
+                entry.get("error")
+                and entry.get("card_ids")
+                and set(entry["card_ids"]) <= set(approved)
+            ):
+                entry["recovered"] = True
         issues = list(result["issues"]) + state.get("grounding_errors", [])
         missing = uncovered_news_facts(
             facts, [finding for finding in all_findings if finding["id"] in approved]
@@ -985,6 +1044,16 @@ class Orchestrator(ExpertWorkflow):
             rejected |= set(review[key]) != allowed
         retry = state["attempt"] == 0 and (rejected or bool(review["issues"]))
         if retry:
+            callback = getattr(self, "stage_callback", None)
+            if callback:
+                callback(
+                    {
+                        "id": f"revision-{uuid.uuid4().hex[:12]}",
+                        "role": "revision",
+                        "status": "warning",
+                        "detail": "Исправляю замечания ревьюера. Одобренные выводы сохраняются.",
+                    }
+                )
             return {
                 "retry": True,
                 "attempt": 1,

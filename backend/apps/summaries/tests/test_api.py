@@ -250,3 +250,34 @@ def test_unanswered_questions_are_not_shown_in_history(runner, client_api, clien
 
 def test_anonymous_visitors_get_401(runner):
     assert APIClient().get("/api/v1/summaries/").status_code == 401
+
+
+def test_two_accounts_of_same_company_have_separate_chats(
+    client_api, client_user, django_user_model
+):
+    first = Summary.objects.create(user=client_user, company_id="U_1", role="cfo")
+    Message.objects.create(summary=first, author="user", text="private-first-question")
+    other_user = django_user_model.objects.create_user(username="same-company-other")
+    ClientAccount.objects.create(
+        user=other_user, company_id="U_1", company_title="Same", role=Role.CFO
+    )
+    second = Summary.objects.create(user=other_user, company_id="U_1", role="cfo")
+    Message.objects.create(summary=second, author="user", text="private-second-question")
+    other = APIClient()
+    other.force_authenticate(other_user)
+    for client, own, foreign, question in (
+        (client_api, first, second, "private-first-question"),
+        (other, second, first, "private-second-question"),
+    ):
+        assert [s["id"] for s in client.get("/api/v1/summaries/").json()] == [own.pk]
+        detail = client.get(f"/api/v1/summaries/{own.pk}/").json()
+        assert [m["text"] for m in detail["messages"]] == [question]
+        assert client.get(f"/api/v1/summaries/{foreign.pk}/").status_code == 404
+        assert (
+            client.post(
+                f"/api/v1/summaries/{foreign.pk}/messages/",
+                {"request_id": str(uuid.uuid4()), "message": "foreign question"},
+                format="json",
+            ).status_code
+            == 404
+        )

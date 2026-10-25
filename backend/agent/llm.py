@@ -23,6 +23,8 @@ class ReplyCache(Protocol):
 
     def set(self, key: str, value: dict) -> None: ...
 
+    def delete(self, key: str) -> None: ...
+
 
 class AgentError(Exception):
     """Ошибка анализа, пригодная для вывода без ключей и тела ответа провайдера."""
@@ -92,6 +94,11 @@ class GatewayLLM:
             self.cache.set(key, {"data": reply.data, "usage": reply.usage})
         return reply
 
+    def discard(self, system: str, payload: dict) -> None:
+        """Do not replay a JSON object that failed the caller's schema validation."""
+        if self.cache is not None:
+            self.cache.delete(self._cache_key(system, payload))
+
     def _cache_key(self, system: str, payload: dict) -> str:
         request = [
             self.base_url,
@@ -155,7 +162,11 @@ class GatewayLLM:
             body = response.json()
             choice = body["choices"][0]
             if choice.get("finish_reason") != "stop":
-                raise CompletionError("Ответ LLM не завершён: анализ остановлен.")
+                reason = choice.get("finish_reason")
+                detail = (
+                    "достигнут лимит ответа" if reason == "length" else "нет признака завершения"
+                )
+                raise CompletionError(f"Ответ LLM не завершён ({detail}): анализ остановлен.")
             data = json.loads(choice["message"]["content"])
             if not isinstance(data, dict):
                 raise ValueError

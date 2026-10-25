@@ -118,3 +118,36 @@ def test_expert_adapter_runs_full_graph_without_final_rewrite(monkeypatch):
     assert result["expert_sections"]
     assert len(llm.calls) == 5
     assert progress.steps[-1][1] == "done"
+
+
+def test_stage_progress_retains_each_call_and_reviewer_feedback():
+    from apps.summaries.infrastructure.expert_agent import AgentStages
+
+    class Progress:
+        def __init__(self):
+            self.steps = []
+
+        def check_cancelled(self):
+            pass
+
+        def step(self, *args, **kwargs):
+            self.steps.append((args, kwargs))
+
+    progress = Progress()
+    stages = AgentStages(progress)
+    stages({"id": "first", "role": "news_expert", "status": "running", "card_ids": ["I1"]})
+    stages({"id": "first", "role": "news_expert", "status": "done", "card_ids": ["I1"]})
+    stages({"id": "review", "role": "reasoned_reviewer", "status": "running"})
+    stages({"id": "review", "role": "reasoned_reviewer", "status": "done", "rejected_ids": ["I1"]})
+    stages({"id": "repair", "role": "news_expert", "status": "running", "card_ids": ["I1"]})
+    stages.heartbeat()
+    assert [args[0] for args, _ in progress.steps] == [
+        "first",
+        "first",
+        "review",
+        "review",
+        "repair",
+        "repair",
+    ]
+    assert "доработку" in progress.steps[3][0][3]
+    assert "Повторный" in progress.steps[4][0][2]

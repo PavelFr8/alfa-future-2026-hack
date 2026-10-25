@@ -17,7 +17,7 @@ def analysis_completion(report):
     errors = [
         item.get("role", "unknown")
         for item in report.get("trace", [])
-        if item.get("error") and not item.get("response_retry")
+        if item.get("error") and not item.get("response_retry") and not item.get("recovered")
     ]
     incomplete = bool(missing or errors or not experts or (sources and not facts))
     return {

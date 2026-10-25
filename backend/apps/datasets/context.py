@@ -3,7 +3,8 @@
 from dataclasses import asdict
 from decimal import Decimal
 
-from apps.companies.services import get_profile
+from apps.companies.models import Company
+from apps.companies.services import get_profile, industry_position
 from apps.payments.models import CompanyStats, GroupStats, SectorExposure
 
 from .models import DatasetState, RawCompany, RegistryEntry
@@ -249,6 +250,10 @@ def get_company_context(company_id):
 
     company["company_evidence"] = compact(evidence)
     company["limitations"] = limitations
+    # Положение в отрасли — среди компаний того же ОКВЭД в данных кейса, а не доля рынка.
+    record = Company.objects.filter(pk=company_id).first()
+    position = industry_position(record) if record else None
+    company["industry_position"] = asdict(position) if position else None
     return company
 
 

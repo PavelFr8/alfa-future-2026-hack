@@ -6,8 +6,12 @@ const IMPACT = { risk: 'риск', opportunity: 'возможность', neutra
 
 export function toMarkdown(result, messages = []) {
   if (result.expert_analysis?.final_report?.markdown) {
+    const offers = (result.offers || []).map(o => `- **${o.title}.** ${o.text} ${o.reason}${o.url ? ` ${o.url}` : ''}`).join('\n');
     const dialogue = messages.map(m => `**${m.author === 'user' ? 'Вопрос' : 'Ответ'}:** ${m.text}`).join('\n\n');
-    return result.expert_analysis.final_report.markdown + (dialogue ? `\n\n## Вопросы и ответы\n\n${dialogue}\n` : '');
+    const sections = [result.expert_analysis.final_report.markdown.trimEnd()];
+    if (offers) sections.push(`## Продукты Альфа-Банка (реклама)\n\n${offers}`);
+    if (dialogue) sections.push(`## Вопросы и ответы\n\n${dialogue}`);
+    return `${sections.join('\n\n')}\n`;
   }
   const numbers = new Map(result.sources.map((source, index) => [source.id, index + 1]));
   const events = new Map(result.events.map((event) => [event.id, event]));

@@ -43,6 +43,7 @@ CHART_OUTLETS = 8
 # Яндекс Новости отдают на запрос не больше 10 страниц по 20 статей. Тема, у которой
 # столько набралось, упёрлась в глубину поиска и могла не дотянуться до начала периода.
 SEARCH_DEPTH = 200
+EXPERT_KEYS = ("expert_analysis", "expert_sections", "offers")
 
 
 class SummaryPipeline:
@@ -90,11 +91,8 @@ class SummaryPipeline:
             # ИИ-агент, у которого ничего не вышло, отдаёт черновую сводку и говорит об этом.
             "generator": draft.get("generator", self._agent.name),
             **checked.content,
-            **(
-                {key: draft[key] for key in ("expert_analysis", "expert_sections")}
-                if "expert_analysis" in draft
-                else {}
-            ),
+            # Разбор экспертного агента и реклама к его выводам переходят в сводку как есть.
+            **{key: draft[key] for key in EXPERT_KEYS if key in draft},
             "sources": _sources(brief, checked),
             "coverage": coverage,
             "stats": {

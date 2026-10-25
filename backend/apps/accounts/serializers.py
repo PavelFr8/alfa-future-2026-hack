@@ -1,6 +1,9 @@
+from dataclasses import asdict
+
 from rest_framework import serializers
 
 from apps.companies.models import Company
+from apps.companies.services import business_scale, industry_position
 from apps.news.domain.catalog import describe_reason
 
 from .models import ClientAccount
@@ -10,6 +13,7 @@ def describe_account(account: ClientAccount) -> dict:
     """Кто вошёл и про какую компанию будет сводка. Компании может ещё не быть в базе:
     данные кейса импортирует worker после старта."""
     company = Company.objects.filter(pk=account.company_id).first()
+    position = industry_position(company) if company else None
     user = account.user
     return {
         "user": {
@@ -24,7 +28,8 @@ def describe_account(account: ClientAccount) -> dict:
             "okved_code": company.okved_code if company else "",
             "region": company.region if company else "",
             "city": company.city if company else "",
-            "is_large": company.is_large if company else False,
+            "scale": asdict(business_scale(company)) if company else None,
+            "position": asdict(position) if position else None,
             "loaded": company is not None,
         },
     }
@@ -40,6 +45,23 @@ class RoleSerializer(serializers.Serializer):
     title = serializers.CharField()
 
 
+class BusinessScaleSerializer(serializers.Serializer):
+    group_revenue = serializers.IntegerField(allow_null=True, help_text="Известная выручка группы")
+    group_members = serializers.IntegerField()
+    group_is_large = serializers.BooleanField(
+        allow_null=True, help_text="Выручка группы выше 15 млрд ₽; null — известна не у всех"
+    )
+    revenue = serializers.IntegerField(allow_null=True, help_text="Собственная выручка компании")
+    share_of_group = serializers.FloatField(allow_null=True)
+
+
+class IndustryPositionSerializer(serializers.Serializer):
+    okved_code = serializers.CharField(help_text="Уровень ОКВЭД, по которому сравнивали")
+    companies = serializers.IntegerField(help_text="Компаний с известной выручкой")
+    rank = serializers.IntegerField(help_text="Место по выручке, 1 — крупнейшая")
+    share = serializers.FloatField(help_text="Доля в их суммарной выручке")
+
+
 class ClientCompanySerializer(serializers.Serializer):
     id = serializers.CharField()
     title = serializers.CharField()
@@ -47,7 +69,10 @@ class ClientCompanySerializer(serializers.Serializer):
     okved_code = serializers.CharField()
     region = serializers.CharField()
     city = serializers.CharField()
-    is_large = serializers.BooleanField()
+    scale = BusinessScaleSerializer(allow_null=True)
+    position = IndustryPositionSerializer(
+        allow_null=True, help_text="Положение среди компаний той же отрасли в данных кейса"
+    )
     loaded = serializers.BooleanField(help_text="Есть ли компания в загруженном датасете")
 
 

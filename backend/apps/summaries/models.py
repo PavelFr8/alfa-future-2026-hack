@@ -118,3 +118,49 @@ class Message(models.Model):
         ordering = ["summary", "pk"]
         verbose_name = "сообщение"
         verbose_name_plural = "сообщения"
+
+
+class Feedback(models.Model):
+    """Оценка клиента: помогла ли сводка или ответ на вопрос. По ним считаются метрики качества."""
+
+    class Verdict(models.TextChoices):
+        USEFUL = "useful", "Полезно"
+        NOT_USEFUL = "not_useful", "Не помогло"
+
+    class Reason(models.TextChoices):
+        WRONG_FACTS = "wrong_facts", "Неверные факты или цифры"
+        NOT_RELEVANT = "not_relevant", "Не про мою компанию"
+        NO_ACTION = "no_action", "Непонятно, что делать"
+        UNCLEAR = "unclear", "Сложно читать"
+        STALE = "stale", "Старые новости"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="feedback"
+    )
+    summary = models.ForeignKey(Summary, on_delete=models.CASCADE, related_name="feedback")
+    # Пусто — оценка всей сводки, иначе — ответа на вопрос.
+    message = models.ForeignKey(
+        Message, on_delete=models.CASCADE, null=True, blank=True, related_name="feedback"
+    )
+    verdict = models.CharField(max_length=16, choices=Verdict.choices)
+    reasons = models.JSONField(default=list, blank=True)
+    comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "summary"],
+                condition=models.Q(message__isnull=True),
+                name="unique_summary_feedback",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "message"],
+                condition=models.Q(message__isnull=False),
+                name="unique_answer_feedback",
+            ),
+        ]
+        verbose_name = "отзыв клиента"
+        verbose_name_plural = "отзывы клиентов"

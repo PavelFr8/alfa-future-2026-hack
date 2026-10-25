@@ -67,20 +67,22 @@ class BankIndex:
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         # Readers observe either complete generation, never a partially written index.
+        # The file is closed before the rename: Windows cannot replace an open file.
         with NamedTemporaryFile(dir=path.parent, suffix=".npz", delete=False) as handle:
             temporary = Path(handle.name)
-            try:
+        try:
+            with temporary.open("wb") as stream:
                 np.savez_compressed(
-                    handle,
+                    stream,
                     metadata=json.dumps(self.metadata, ensure_ascii=False),
                     vectors=self.vectors,
                 )
-                handle.flush()
-                os.fsync(handle.fileno())
-                temporary.chmod(0o644)
-                temporary.replace(path)
-            finally:
-                temporary.unlink(missing_ok=True)
+                stream.flush()
+                os.fsync(stream.fileno())
+            temporary.chmod(0o644)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     @classmethod
     def load(cls, path: Path, models: Models):

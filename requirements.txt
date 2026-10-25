@@ -80,6 +80,8 @@ zstandard==0.25.0
 psycopg-pool==3.3.3
 fastembed==0.9.0
 snowballstemmer==3.0.1
+# Сканы страниц из PDF аналитики для распознавания (prepare_bank_search --transcribe).
+pypdf==6.21.2
 
 # Local ONNX retrieval dependencies (resolved with fastembed 0.9.0).
 filelock==4.2.4

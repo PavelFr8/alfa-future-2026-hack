@@ -6,6 +6,8 @@ import {
   formatClock,
   formatDuration,
   formatRelativeDay,
+  formatRubles,
+  formatShare,
   formatWeekdayDay,
   greeting,
   inOutlets,
@@ -19,6 +21,14 @@ test('numbers agree with words', () => {
   assert.equal(count(164, 'статья', 'статьи', 'статей'), '164 статьи');
   assert.equal(inOutlets(21), 'в 21 издании');
   assert.equal(inOutlets(34), 'в 34 изданиях');
+});
+
+test('revenue and shares read like a person would say them', () => {
+  assert.equal(formatRubles(39_800_000_000), '39,8 млрд ₽');
+  assert.equal(formatRubles(760_400_000), '760,4 млн ₽');
+  assert.equal(formatRubles(15_000_000_000), '15 млрд ₽');
+  assert.equal(formatShare(0.1747), '17%');
+  assert.equal(formatShare(0.003), 'меньше 1%');
 });
 
 test('durations read like a person would say them', () => {

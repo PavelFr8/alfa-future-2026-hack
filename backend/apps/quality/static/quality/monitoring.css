@@ -1,0 +1,313 @@
+/* Мониторинг качества. Цвета текста и фона — переменные админки, поэтому тёмная тема
+   работает сама; свои цвета только у статусов и столбцов графика. */
+:root {
+  --quality-ok: #1e7a45;
+  --quality-alert: #b3261e;
+  --quality-completed: #2f8f5b;
+  --quality-partial: #c27c00;
+  --quality-failed: #c0392b;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --quality-ok: #6fcf97;
+    --quality-alert: #ff8a80;
+    --quality-completed: #5cbf85;
+    --quality-partial: #f0b43c;
+    --quality-failed: #ef6b6b;
+  }
+}
+
+:root[data-theme="dark"] {
+  --quality-ok: #6fcf97;
+  --quality-alert: #ff8a80;
+  --quality-completed: #5cbf85;
+  --quality-partial: #f0b43c;
+  --quality-failed: #ef6b6b;
+}
+
+.quality-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  margin: 0 0 20px;
+}
+
+.quality-periods {
+  display: flex;
+  gap: 6px;
+}
+
+.quality-periods a {
+  padding: 4px 12px;
+  border: 1px solid var(--hairline-color);
+  border-radius: 16px;
+}
+
+.quality-periods a[aria-current="page"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
+}
+
+.quality-quiet {
+  color: var(--body-quiet-color);
+}
+
+.quality-alerts {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--quality-alert);
+  background: var(--darkened-bg);
+}
+
+.quality-alerts p {
+  margin: 0 0 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.quality-alerts ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.quality-group {
+  margin: 0 0 28px;
+}
+
+.quality-group h2,
+.quality-section h2 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  color: var(--body-loud-color);
+}
+
+.quality-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.quality-tile {
+  padding: 12px 14px;
+  border: 1px solid var(--hairline-color);
+  border-radius: 8px;
+  background: var(--body-bg);
+}
+
+.quality-tile--alert {
+  border-color: var(--quality-alert);
+}
+
+.quality-tile h3 {
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--body-quiet-color);
+  text-transform: none;
+  background: none;
+}
+
+.quality-tile__value {
+  margin: 6px 0 2px;
+  padding: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--body-loud-color);
+}
+
+.quality-tile__target,
+.quality-tile__hint {
+  margin: 0;
+  padding: 0;
+  font-size: 0.75rem;
+  color: var(--body-quiet-color);
+}
+
+.quality-tile__hint {
+  margin-top: 6px;
+}
+
+.quality-status {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: var(--body-quiet-color);
+}
+
+.quality-status__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+
+.quality-status--ok {
+  color: var(--quality-ok);
+}
+
+.quality-status--alert {
+  color: var(--quality-alert);
+}
+
+.quality-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.quality-section {
+  margin: 0 0 28px;
+}
+
+.quality-chart {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+  height: 160px;
+  padding: 8px 0 0;
+  border-bottom: 1px solid var(--hairline-color);
+}
+
+.quality-chart__column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 8px;
+  height: 100%;
+}
+
+.quality-chart__bar {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  width: 100%;
+  max-width: 36px;
+  height: 100%;
+}
+
+.quality-chart__part {
+  display: block;
+  min-height: 3px;
+}
+
+.quality-chart__part:last-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.quality-chart__part--completed,
+.quality-legend__swatch--completed {
+  background: var(--quality-completed);
+}
+
+.quality-chart__part--partial,
+.quality-legend__swatch--partial {
+  background: var(--quality-partial);
+}
+
+.quality-chart__part--failed,
+.quality-legend__swatch--failed {
+  background: var(--quality-failed);
+}
+
+.quality-chart__labels {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 0.6875rem;
+  color: var(--body-quiet-color);
+}
+
+.quality-chart__labels span {
+  flex: 1 1 0;
+  min-width: 8px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.quality-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+}
+
+.quality-legend li {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0;
+}
+
+.quality-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.quality-reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quality-reasons li {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--hairline-color);
+}
+
+.quality-report-frame {
+  width: 100%;
+  height: 70vh;
+  border: 1px solid var(--hairline-color);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.quality-offer {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--hairline-color);
+  border-radius: 8px;
+}
+
+.quality-offer p {
+  margin: 4px 0;
+  padding: 0;
+}
+
+.quality-dialogue p {
+  margin: 0 0 10px;
+  padding: 0;
+  white-space: pre-line;
+}
+
+/* Оценка 1–5 — в одну строку: RadioSelect рисует варианты блоками div. */
+.quality-form #id_score {
+  display: flex;
+  gap: 16px;
+}
+
+.quality-form .form-row label {
+  display: inline;
+  float: none;
+  width: auto;
+}

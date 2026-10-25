@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from agent.completion import with_completion
 
-from ..models import Summary
+from ..models import Feedback, Summary
 
 
 class StartSummarySerializer(serializers.Serializer):
@@ -59,6 +59,23 @@ class MessageSerializer(serializers.Serializer):
     created_at = serializers.DateTimeField()
 
 
+class FeedbackSerializer(serializers.Serializer):
+    message_id = serializers.RegexField(
+        r"^[0-9]{1,18}$",
+        required=False,
+        allow_null=True,
+        help_text="Ответ на вопрос; без него оценивается вся сводка",
+    )
+    verdict = serializers.ChoiceField(choices=Feedback.Verdict.choices)
+    reasons = serializers.ListField(
+        child=serializers.ChoiceField(choices=Feedback.Reason.choices),
+        required=False,
+        max_length=len(Feedback.Reason.choices),
+        help_text="Что не так — только для оценки not_useful",
+    )
+    comment = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+
+
 class SummaryDetailSerializer(serializers.Serializer):
     id = serializers.CharField()
     title = serializers.CharField()
@@ -71,6 +88,7 @@ class SummaryDetailSerializer(serializers.Serializer):
     pending_run_id = serializers.CharField(
         allow_null=True, help_text="Ответ на вопрос, который ещё готовится"
     )
+    feedback = FeedbackSerializer(many=True, help_text="Оценки клиента: сводки и ответов")
 
     def get_result(self, detail: dict) -> dict | None:
         return with_completion(detail.get("result"))

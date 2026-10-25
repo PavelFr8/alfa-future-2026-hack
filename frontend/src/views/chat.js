@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { createChainView } from '../chain-view.js';
 import { h, toast } from '../dom.js';
+import { createFeedback } from '../feedback.js';
 import { icon } from '../icons.js';
 import { followRun } from '../run-stream.js';
 import { citeButton } from './report.js';
@@ -16,8 +17,10 @@ const DEFAULT_QUESTIONS = [
 const MAX_LENGTH = 2000;
 const MAX_INPUT_HEIGHT = 168;
 
-export function createChat({ summaryId, suggested, messages, pendingRunId, signal }) {
+export function createChat({ summaryId, suggested, messages, pendingRunId, feedback = [], signal }) {
   const history = [...messages];
+  const ratings = new Map(feedback.filter((item) => item.message_id).map((item) => [item.message_id, item]));
+  const rating = (message) => createFeedback({ summaryId, messageId: message.id, saved: ratings.get(message.id) ?? null });
   const chains = new Set();
   const questions = [...new Set([...(suggested || []), ...DEFAULT_QUESTIONS])].slice(0, 4);
   const questionButtons = questions.map(question => h('button', { type: 'button', class: 'suggestion', onClick: () => ask(question) }, question));
@@ -46,7 +49,7 @@ export function createChat({ summaryId, suggested, messages, pendingRunId, signa
     form);
 
   if (history.length) {
-    log.append(...history.map(renderMessage));
+    log.append(...history.map((message) => renderMessage(message, rating)));
     requestAnimationFrame(scrollToEnd);
   }
   else log.append(emptyState([], ask));
@@ -125,7 +128,7 @@ export function createChat({ summaryId, suggested, messages, pendingRunId, signa
       if (event.type === 'result') {
         const message = event.data.message;
         history.push(message);
-        bubble.append(richText(message.text, message.sources), messageActions(message));
+        bubble.append(richText(message.text, message.sources), messageActions(message), rating(message));
         setTimeout(() => chain.collapse(), 600);
       } else if (event.type === 'cancelled' && asked) {
         // Остановленный вопрос возвращается в поле ввода — его можно поправить и задать снова.
@@ -181,11 +184,11 @@ function emptyState(suggested, ask) {
       : null);
 }
 
-function renderMessage(message) {
+function renderMessage(message, rating) {
   if (message.author === 'user') {
     return h('div', { class: 'message message--user' }, h('p', {}, message.text));
   }
-  return h('div', { class: 'message message--assistant' }, richText(message.text, message.sources), messageActions(message));
+  return h('div', { class: 'message message--assistant' }, richText(message.text, message.sources), messageActions(message), rating(message));
 }
 
 function messageActions(message) {

@@ -2,7 +2,7 @@
 
 import { api } from '../api.js';
 import { h } from '../dom.js';
-import { formatAgo, formatDateTime, formatDay, greeting } from '../format.js';
+import { count, formatAgo, formatDateTime, formatDay, formatRubles, formatShare, greeting } from '../format.js';
 import { icon } from '../icons.js';
 
 const TOPIC_KINDS = {
@@ -57,16 +57,43 @@ function startCard(lastReady, onStart) {
 
 function companyCard(account) {
   const { company, role } = account;
+  const { scale, position } = company;
+  const inGroup = scale?.group_members > 1;
   return h('section', { class: 'card company-card', 'aria-labelledby': 'company-title' },
     h('div', { class: 'company-card__head' },
       h('span', { class: 'company-card__icon' }, icon('building')),
       h('div', {},
         h('h2', { id: 'company-title', class: 'company-card__title' }, company.title),
-        company.is_large ? h('span', { class: 'tag' }, 'Крупный бизнес') : null)),
+        scale?.group_is_large ? h('span', { class: 'tag' }, inGroup ? 'Группа крупного бизнеса' : 'Крупный бизнес') : null)),
     h('dl', { class: 'company-card__facts' },
       fact('Отрасль', company.loaded ? `${company.industry} · ОКВЭД ${company.okved_code}` : 'Данные загружаются…'),
+      scale ? fact('Масштаб', scaleText(scale)) : null,
+      inGroup && scale.revenue !== null
+        ? fact('Выручка компании', `${formatRubles(scale.revenue)} · ${formatShare(scale.share_of_group)} выручки группы`)
+        : null,
+      position ? fact('Место в отрасли', positionText(position)) : null,
       fact('Регион', place(company)),
       fact('Ваша роль', role.title)));
+}
+
+// Масштаб по разъяснению организаторов — по выручке группы, ориентир — свыше 15 млрд ₽.
+function scaleText(scale) {
+  if (scale.group_is_large === null) return 'Выручка части компаний группы неизвестна';
+  const revenue = formatRubles(scale.group_revenue);
+  if (scale.group_members === 1) {
+    return scale.group_is_large
+      ? `Крупный бизнес: выручка ${revenue}`
+      : `Ниже ориентира крупного бизнеса (15 млрд ₽): выручка ${revenue}`;
+  }
+  const members = count(scale.group_members, 'компания', 'компании', 'компаний');
+  return scale.group_is_large
+    ? `Группа — крупный бизнес: ${members}, выручка ${revenue}`
+    : `Группа ниже ориентира крупного бизнеса (15 млрд ₽): ${members}, выручка ${revenue}`;
+}
+
+function positionText(position) {
+  const peers = count(position.companies, 'компании', 'компаний', 'компаний');
+  return `${position.rank}-е по выручке из ${peers} ОКВЭД ${position.okved_code} в данных банка · ${formatShare(position.share)} их выручки`;
 }
 
 function fact(term, value) {

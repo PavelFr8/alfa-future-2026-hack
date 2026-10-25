@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.analysis",
     "apps.datasets",
     "apps.payments",
+    "apps.quality",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -62,6 +63,9 @@ if os.environ.get("DATABASE_ENGINE") == "sqlite":
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": os.environ.get("SQLITE_PATH", str(BASE_DIR / "db.sqlite3")),
+            # Темы грузятся в несколько потоков, и каждый пишет статьи. По умолчанию SQLite
+            # ждёт блокировку 5 секунд, и на большой базе шаг сводки падал с «database is locked».
+            "OPTIONS": {"timeout": 20},
         }
     }
 else:
@@ -130,6 +134,7 @@ REST_FRAMEWORK = {
         "questions": os.environ.get("QUESTION_RATE", "120/hour"),
         # Переподключения к стриму редки; лимит не даёт открыть сотни потоков разом.
         "streams": os.environ.get("STREAM_RATE", "300/hour"),
+        "feedback": os.environ.get("FEEDBACK_RATE", "300/hour"),
     },
 }
 
@@ -198,7 +203,9 @@ ANALYSIS_REPORTS_DIR = Path(
     os.environ.get("ANALYSIS_REPORTS_DIR", str(BASE_DIR.parent / "artifacts" / "reports"))
 )
 
-SUMMARY_EVENTS_FOR_AGENT = int(os.environ.get("SUMMARY_EVENTS_FOR_AGENT", "20"))
+# Эксперт разбирает каждое событие отдельным вызовом модели (~17 тыс. токенов), поэтому 20
+# событий — больше миллиона токенов и полчаса; шесть дают полную сводку примерно за 9 минут.
+SUMMARY_EVENTS_FOR_AGENT = int(os.environ.get("SUMMARY_EVENTS_FOR_AGENT", "6"))
 if not 1 <= SUMMARY_EVENTS_FOR_AGENT <= 20:
     raise ImproperlyConfigured("SUMMARY_EVENTS_FOR_AGENT must be between 1 and 20.")
 

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1390" viewBox="0 0 1200 1390" role="img" aria-labelledby="title desc"><title id="title">От нажатия кнопки до готовой сводки</title><desc id="desc">Задание продолжает работать при разрыве SSE; клиент читает сохранённые события.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#546477"/></marker></defs><rect width="1200" height="1390" fill="#fff"/>
+<text x="40" y="50" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="700" fill="#182638">От нажатия кнопки до готовой сводки</text>
+<text x="40" y="85" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Задание продолжает работать при разрыве SSE; клиент читает сохранённые события.</text>
+<text x="40" y="135" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">БРАУЗЕР</text>
+<text x="430" y="135" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">BACKEND</text>
+<text x="820" y="135" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">POSTGRESQL</text>
+<rect x="40" y="170" width="330" height="125" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="204" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Запрос сводки</text>
+<text x="60" y="235" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">POST /api/v1/summaries/</text>
+<text x="60" y="262" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">request_id + параметры</text>
+<text x="60" y="289" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Клиентская сессия</text>
+<rect x="430" y="170" width="330" height="125" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="450" y="204" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Проверка запроса</text>
+<text x="450" y="235" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Права, компания, роль</text>
+<text x="450" y="262" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Повтор request_id →</text>
+<text x="450" y="289" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">то же задание</text>
+<rect x="820" y="170" width="340" height="125" rx="12" fill="#eaf4ff" stroke="#8fb4d6" stroke-width="2"/>
+<text x="840" y="204" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Создание задания</text>
+<text x="840" y="235" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Summary + Run</text>
+<text x="840" y="262" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Начальное событие started</text>
+<text x="840" y="289" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Транзакция</text>
+<polyline points="370,230 430,230" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="760,230 820,230" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="430" y="355" width="330" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="450" y="389" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Очередь в backend</text>
+<text x="450" y="420" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Пул заданий сводок</text>
+<text x="450" y="447" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Отдельный пул вопросов</text>
+<text x="450" y="474" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Это не news_worker</text>
+<polyline points="595,295 595,355" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="820" y="355" width="340" height="145" rx="12" fill="#eaf4ff" stroke="#8fb4d6" stroke-width="2"/>
+<text x="840" y="389" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Прогресс в RunEvent</text>
+<text x="840" y="420" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">События с порядком seq</text>
+<text x="840" y="447" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">started → step → …</text>
+<text x="840" y="474" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Записываются в ходе работы</text>
+<rect x="40" y="355" width="330" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="389" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Открытый SSE-поток</text>
+<text x="60" y="420" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Accept: text/event-stream</text>
+<text x="60" y="447" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Либо JSON 202 →</text>
+<text x="60" y="474" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">GET событий задания</text>
+<rect x="430" y="555" width="330" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="450" y="589" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Выполнение анализа</text>
+<text x="450" y="620" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Профиль, новости, тексты</text>
+<text x="450" y="647" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Агент и проверки</text>
+<text x="450" y="674" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сохранение результата</text>
+<polyline points="595,500 595,555" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="760,610 795,610 795,430 820,430" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="820,470 785,470 785,525 205,525 205,500" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="240" y="548" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="400" fill="#405269">SSE читает журнал событий из БД</text>
+<rect x="40" y="755" width="330" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="789" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Обрыв соединения</text>
+<text x="60" y="820" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Запоминается последний id</text>
+<text x="60" y="847" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Повтор GET /runs/{id}/events</text>
+<text x="60" y="874" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">с Last-Event-ID</text>
+<polyline points="205,500 20,500 20,825 40,825" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="430" y="755" width="330" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="450" y="789" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Восстановление SSE</text>
+<text x="450" y="820" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Чтение событий seq &gt; id</text>
+<text x="450" y="847" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Повторная генерация</text>
+<text x="450" y="874" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">отчёта не запускается</text>
+<polyline points="370,825 430,825" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="820" y="755" width="340" height="145" rx="12" fill="#edf8f2" stroke="#8cbea4" stroke-width="2"/>
+<text x="840" y="789" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Готовый результат</text>
+<text x="840" y="820" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Summary.result</text>
+<text x="840" y="847" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Run: DONE</text>
+<text x="840" y="874" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Финальное событие result</text>
+<polyline points="760,660 990,660 990,755" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="970" width="1120" height="115" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1004" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Клиент показывает сохранённую сводку</text>
+<text x="60" y="1035" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">SSE сообщает result; GET /api/v1/summaries/{id}/ возвращает результат и состояние задания.</text>
+<text x="60" y="1062" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Поток закрывается по result, error или cancelled.</text>
+<polyline points="990,900 990,970" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1140" width="1120" height="165" rx="12" fill="#fff6e7" stroke="#d6b274" stroke-width="2"/>
+<text x="60" y="1174" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Ошибки, отмена и перезапуск процесса</text>
+<text x="60" y="1205" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Ошибка анализа → FAILED и событие error; отмена проверяется между этапами работы.</text>
+<text x="60" y="1232" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Журнал и результат сохраняются в БД, но очередь исполнения находится в памяти backend.</text>
+<text x="60" y="1259" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Перезапуск backend не возобновляет автоматически потерянные задания; зависшие задания</text>
+<text x="60" y="1286" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">закрываются механизмом контроля состояния.</text>
+<text x="40" y="1368" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="400" fill="#65758a">Схема реализации • подробности и исходники — в документации рядом со схемой</text>
+</svg>

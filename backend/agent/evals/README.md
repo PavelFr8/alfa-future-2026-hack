@@ -3,7 +3,7 @@
 Это синтетические сценарии для ручного прогона на разрешённой модели, а не результаты
 измерения её качества. Все события в таблице вымышлены. Для воспроизводимости
 подставляйте профиль и источники через интерфейс инструментов `company()` / `collect()`
-вместо живого поиска. Базовый профиль можно взять из `tests/test_orchestrator.py`.
+вместо живого поиска. Базовый профиль можно взять из [тестов оркестратора](../tests/test_orchestrator.py).
 
 | № | Контекст и новость | Ожидаемый результат | Недопустимый вывод |
 |---|---|---|---|
@@ -43,9 +43,14 @@
 
 ## Экспертные карточки и стратег
 
+Сначала сохраните `artifacts/reports/analysis-latest.json` по
+[инструкции CLI](../README.md#запуск-из-командной-строки). Нужны Python-окружение
+с runtime-зависимостями и настроенный `.env`; повторный анализ расходует токены шлюза.
+Команда из корня проекта:
+
 ```bash
-.venv/bin/python scripts/evaluate_agent.py artifacts/quality/U_76_bank_snapshot.json \
-  --name expert-bank-check --pipeline expert --max-output-tokens 8000 \
+.venv/bin/python scripts/evaluate_agent.py artifacts/reports/analysis-latest.json \
+  --name "expert-bank-check-$(date +%Y%m%d-%H%M%S)" --pipeline expert --max-output-tokens 8000 \
   --max-total-tokens 200000 --review-effort high
 ```
 

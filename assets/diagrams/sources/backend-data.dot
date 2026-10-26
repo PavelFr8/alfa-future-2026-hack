@@ -1,0 +1,37 @@
+digraph G {
+graph [rankdir=TB, bgcolor="white", pad="0.5", nodesep="0.55", ranksep="0.85", splines=polyline, fontname="DejaVu Sans", fontsize=25, labelloc=t, label="Backend · парсер, обновление и обогащение новостей\nСборка зависимостей: apps/news/container.py. HTTP-запросы и news_worker используют общую БД."];
+node [shape=box, style="rounded,filled", fillcolor="#f3f6fa", color="#aabbd0", penwidth=1.5, margin="0.24,0.18", fontname="DejaVu Sans", fontsize=17];
+edge [fontname="DejaVu Sans", fontsize=13, color="#62758b", arrowsize=0.8];
+caller [label="API новостей / SummaryPipeline\nПоиск событий, загрузка тем, чтение статей"];
+worker [label="news_worker · отдельный процесс\nИмпорт при старте; heartbeat\nПрогрев при включённом warmup; очистка раз в сутки"];
+search [label="NewsSearch\nПрофиль → темы / ключевые слова\nФильтры → дедупликация → ранжирование\nЖурнал вызова ToolCall"];
+loader [label="TopicLoader\nTTL тем; ожидание обновления\nПул загрузки: 32 потока"];
+warmup [label="Warmup\nПлан тем компаний; пул: 3 потока\nWorker повторяет прогрев через 10 минут"];
+refresh [label="TopicRefresher\nПроверка свежести; захват обновления\nrefreshing_until в БД координирует процессы"];
+fallback [label="FallbackSource\nОсновной источник → резерв при сбое"];
+yandex [label="YandexNewsSource\nПоиск в Яндекс Новостях / Дзене"];
+rss [label="RssFeedsSource\nРезерв: RSS-ленты изданий"];
+enrich [label="ArticleEnricher\nОчередь по enrich_status и приоритету\nПул обогащения: 3 потока"];
+download [label="ArticleDownloader\nHTTP-загрузка статьи и извлечение текста"];
+database [label="PostgreSQL\nTopic · Article · ArticleTopic · ToolCall\nОбщий кэш новостей; тексты и статусы",fillcolor="#eaf4ff"];
+cleanup [label="maintenance / news_cleanup\nОчистка старых данных по правилам хранения"];
+caller -> search [label=""];
+search -> loader [label=""];
+loader -> refresh [label=""];
+worker -> warmup [label=""];
+warmup -> refresh [label=""];
+refresh -> fallback [label=""];
+fallback -> yandex [label="основной"];
+fallback -> rss [label="резерв"];
+worker -> enrich [label="enrich_pending"];
+caller -> enrich [label="запрос текста"];
+enrich -> download [label=""];
+worker -> cleanup [label=""];
+search -> database [label="читать / журналировать"];
+refresh -> database [label="сохранить статьи и темы"];
+enrich -> database [label="читать / обновлять текст"];
+cleanup -> database [label="удалить устаревшее"];
+background [label="Фоновый пул API\n1 поток для задач вне HTTP-запроса",shape=box];
+caller -> background [label="запрос прогрева"];
+background -> warmup [label="background.submit"];
+}

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1480" viewBox="0 0 1200 1480" role="img" aria-labelledby="title desc"><title id="title">Банковская аналитика: подготовка и поиск</title><desc id="desc">Полный корпус хранится в индексе; в контекст агента попадают только подходящие фрагменты.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#546477"/></marker></defs><rect width="1200" height="1480" fill="#fff"/>
+<text x="40" y="50" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="700" fill="#182638">Банковская аналитика: подготовка и поиск</text>
+<text x="40" y="85" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Полный корпус хранится в индексе; в контекст агента попадают только подходящие фрагменты.</text>
+<text x="40" y="135" font-family="DejaVu Sans,Arial,sans-serif" font-size="21" font-weight="700" fill="#182638">ПОДГОТОВКА · отдельный запуск prepare_bank_search</text>
+<rect x="40" y="165" width="520" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="199" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">PDF + реестр documents.json</text>
+<text x="60" y="230" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверка SHA-256 и числа страниц</text>
+<text x="60" y="257" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Готовый пригодный TXT используется повторно</text>
+<text x="60" y="284" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Иначе: OCR страниц через LLM_VISION_MODEL</text>
+<rect x="640" y="165" width="520" height="145" rx="12" fill="#eaf4ff" stroke="#8fb4d6" stroke-width="2"/>
+<text x="660" y="199" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Полный текст с маркерами страниц</text>
+<text x="660" y="230" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверка полноты и качества TXT</text>
+<text x="660" y="257" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Фрагменты до 650 символов, перекрытие 150</text>
+<text x="660" y="284" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сохраняются документ, страница и контекст</text>
+<polyline points="560,235 640,235" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="640" y="355" width="520" height="145" rx="12" fill="#eaf4ff" stroke="#8fb4d6" stroke-width="2"/>
+<text x="660" y="389" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Локальные модели + index.npz</text>
+<text x="660" y="420" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Скачивание фиксированных версий моделей</text>
+<text x="660" y="447" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">E5: эмбеддинги фрагментов</text>
+<text x="660" y="474" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Корпус, фрагменты, векторы, метаданные</text>
+<polyline points="900,310 900,355" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="355" width="520" height="145" rx="12" fill="#fff6e7" stroke="#d6b274" stroke-width="2"/>
+<text x="60" y="389" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Когда поступает запрос сводки</text>
+<text x="60" y="420" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">OCR и скачивания моделей не выполняются</text>
+<text x="60" y="447" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Индекс проверяется и кэшируется в памяти</text>
+<text x="60" y="474" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Нет индекса → ограничение в отчёте</text>
+<text x="40" y="555" font-family="DejaVu Sans,Arial,sans-serif" font-size="21" font-weight="700" fill="#182638">ПОИСК · один запрос на новостное событие</text>
+<rect x="40" y="585" width="1120" height="115" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="619" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">1. Запрос и допустимые документы</text>
+<text x="60" y="650" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Заголовок + начало новости; профиль компании — дополнительный фактор ранжирования</text>
+<text x="60" y="677" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Исключаются архивные документы и документы с датой позже даты анализа</text>
+<rect x="40" y="750" width="520" height="115" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="784" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">2а. BM25 · совпадение слов</text>
+<text x="60" y="815" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Лексический поиск по фрагментам</text>
+<text x="60" y="842" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">До 12 кандидатов</text>
+<rect x="640" y="750" width="520" height="115" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="660" y="784" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">2б. E5 · сходство смысла</text>
+<text x="660" y="815" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Эмбеддинг запроса → сравнение с векторами</text>
+<text x="660" y="842" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">До 12 кандидатов</text>
+<polyline points="340,700 340,750" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,700 900,750" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="915" width="1120" height="115" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="949" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">3. RRF → разнообразие документов → cross-encoder</text>
+<text x="60" y="980" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Объединение рангов: до 24 фрагментов → до 8 кандидатов для локального реранкера</text>
+<text x="60" y="1007" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Порог релевантности; дата, BM25 и компания дают ограниченные поправки</text>
+<polyline points="300,865 300,915" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,865 900,915" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1080" width="1120" height="115" rx="12" fill="#edf8f2" stroke="#8cbea4" stroke-width="2"/>
+<text x="60" y="1114" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">4. Один лучший PDF и до трёх разнесённых фрагментов</text>
+<text x="60" y="1145" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Текст с контекстом, страница, дата и SHA-256 → источники конкретного события</text>
+<text x="60" y="1172" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Если ни один кандидат не прошёл порог, банковские основания не добавляются</text>
+<polyline points="600,1030 600,1080" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1250" width="1120" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1284" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">5. Использование в агенте и проверка читателем</text>
+<text x="60" y="1315" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Эксперт учитывает материал вместе с новостью и профилем; ревью проверяет обоснованность.</text>
+<text x="60" y="1342" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Цитата ведёт к исходному PDF через API с проверкой клиентского доступа и хеша файла.</text>
+<text x="60" y="1369" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">OCR может ошибаться: существенные числа и таблицы необходимо сверять с оригиналом.</text>
+<polyline points="600,1195 600,1250" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="40" y="1458" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="400" fill="#65758a">Схема реализации • подробности и исходники — в документации рядом со схемой</text>
+</svg>

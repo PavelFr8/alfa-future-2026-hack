@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1950" viewBox="0 0 1200 1950" role="img" aria-labelledby="title desc"><title id="title">Backend: приложения и зависимости</title><desc id="desc">Модули внутри Django работают в одном процессе; worker и CLI запускаются отдельно.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#546477"/></marker></defs><rect width="1200" height="1950" fill="#fff"/>
+<text x="40" y="50" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="700" fill="#182638">Backend: приложения и зависимости</text>
+<text x="40" y="85" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Модули внутри Django работают в одном процессе; worker и CLI запускаются отдельно.</text>
+<rect x="40" y="120" width="1120" height="100" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="154" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Nginx → Uvicorn / ASGI → config.urls</text>
+<text x="60" y="185" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">HTTP / SSE → маршруты, middleware сессий и CSRF → представления Django / DRF</text>
+<rect x="40" y="270" width="520" height="155" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="304" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">accounts · вход и клиент</text>
+<text x="60" y="335" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Пароль / сессия, подписанный Bearer, SSO</text>
+<text x="60" y="362" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">ClientAccount: компания и роль пользователя</text>
+<text x="60" y="389" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">BankLogin: одноразовый jti ссылки банка</text>
+<rect x="640" y="270" width="520" height="155" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="660" y="304" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Права и служебные маршруты</text>
+<text x="660" y="335" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Профили / поиск: нужен вход</text>
+<text x="660" y="362" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сводки и диалог: доступ владельца</text>
+<text x="660" y="389" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сотрудник: кабинет, мониторинг, Swagger</text>
+<polyline points="300,220 300,270" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,220 900,270" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="480" width="1120" height="85" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="514" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">API /api/v1/ и кабинет /admin/</text>
+<text x="60" y="545" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Ниже — обработчики запросов и используемые ими сервисы; /health/ проверяет доступность.</text>
+<polyline points="300,425 300,480" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,425 900,480" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="620" width="340" height="175" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="654" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">companies</text>
+<text x="60" y="685" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Список и профиль компании</text>
+<text x="60" y="712" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">get_profile()</text>
+<text x="60" y="739" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">get_company_context()</text>
+<text x="60" y="766" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Профиль → темы новостей</text>
+<rect x="430" y="620" width="340" height="175" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="450" y="654" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">news</text>
+<text x="450" y="685" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">NewsParser</text>
+<text x="450" y="712" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Поиск и ранжирование</text>
+<text x="450" y="739" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Темы, статьи, прогрев</text>
+<text x="450" y="766" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Детали — схема парсера</text>
+<rect x="820" y="620" width="340" height="175" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="840" y="654" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">summaries</text>
+<text x="840" y="685" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">RunService + два пула</text>
+<text x="840" y="712" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сводки, вопросы, SSE</text>
+<text x="840" y="739" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Отмена, отзывы, PDF</text>
+<text x="840" y="766" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Детали — схема сводок</text>
+<polyline points="210,565 210,620" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="600,565 600,620" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="990,565 990,620" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="380,710 430,710" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="820,755 770,755" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="860" width="340" height="175" rx="12" fill="#eaf4ff" stroke="#8fb4d6" stroke-width="2"/>
+<text x="60" y="894" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">datasets + payments</text>
+<text x="60" y="925" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Активный Snapshot</text>
+<text x="60" y="952" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Исходники и витрины</text>
+<text x="60" y="979" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Платёжные связи</text>
+<text x="60" y="1006" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Контекст для профиля</text>
+<rect x="430" y="860" width="340" height="175" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="450" y="894" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Внешние новости</text>
+<text x="450" y="925" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">TopicLoader / Refresher</text>
+<text x="450" y="952" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">YandexNewsSource</text>
+<text x="450" y="979" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">RSS при сбое источника</text>
+<text x="450" y="1006" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">ArticleDownloader</text>
+<rect x="820" y="860" width="340" height="175" rx="12" fill="#f3effc" stroke="#a895cf" stroke-width="2"/>
+<text x="840" y="894" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">agent</text>
+<text x="840" y="925" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">LangGraph / Orchestrator</text>
+<text x="840" y="952" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Эксперты, ревью, стратегия</text>
+<text x="840" y="979" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">GatewayLLM → LLM-шлюз</text>
+<text x="840" y="1006" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">bank_search → TXT / индекс</text>
+<polyline points="210,795 210,860" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="600,795 600,860" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="990,795 990,860" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1090" width="520" height="155" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1124" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">quality · метрики и экспертное ревью</text>
+<text x="60" y="1155" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">collect_quality(): сводки, задания, отзывы</text>
+<text x="60" y="1182" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">ExpertReview: ручная проверка выводов</text>
+<text x="60" y="1209" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">/admin/monitoring/ · /api/v1/quality/metrics/</text>
+<rect x="640" y="1090" width="520" height="155" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="660" y="1124" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">jury + cabinet · кабинет сотрудника</text>
+<text x="660" y="1155" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">/admin/case/: маршрут проверки кейса</text>
+<text x="660" y="1182" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">AdminSite, формы, шаблоны и стили</text>
+<text x="660" y="1209" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Работают с сервисами и моделями Django</text>
+<rect x="40" y="1300" width="1120" height="115" rx="12" fill="#eaf4ff" stroke="#8fb4d6" stroke-width="2"/>
+<text x="60" y="1334" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Общее хранилище: PostgreSQL</text>
+<text x="60" y="1365" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">ORM всех прикладных модулей → пользователи, данные кейса, новости, сводки, события и оценки.</text>
+<text x="60" y="1392" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Очереди заданий и кэши LLM / индекса находятся в памяти процесса; данные PDF — на диске.</text>
+<polyline points="300,1245 300,1300" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,1245 900,1300" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="40" y="1470" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">ОТДЕЛЬНЫЕ ПРОЦЕССЫ И КОМАНДЫ</text>
+<rect x="40" y="1500" width="520" height="180" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1534" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">news_worker</text>
+<text x="60" y="1565" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Импорт при старте через datasets / companies</text>
+<text x="60" y="1592" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Свой NewsParser → общая БД</text>
+<text x="60" y="1619" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Прогрев тем, очередь обогащения статей</text>
+<text x="60" y="1646" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Очистка старых данных и heartbeat</text>
+<rect x="640" y="1500" width="520" height="180" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="660" y="1534" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">analysis · команды управления</text>
+<text x="660" y="1565" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">analyze_company → агент</text>
+<text x="660" y="1592" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">publish_analysis → публикация отчёта</text>
+<text x="660" y="1619" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">prepare_bank_search → OCR, модели, индекс</text>
+<text x="660" y="1646" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Готовые файлы читаются процессом backend</text>
+<polyline points="40,1590 20,1590 20,1350 40,1350" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1740" width="1120" height="135" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1774" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Файлы и внешние вызовы</text>
+<text x="60" y="1805" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Диск: CSV и расчётные витрины; PDF / TXT; локальные ONNX-модели; index.npz; отчёты.</text>
+<text x="60" y="1832" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сеть: news → новостные сайты; GatewayLLM → LLM_BASE_URL; подготовка PDF → OCR-шлюз.</text>
+<text x="60" y="1859" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Для каждого процесса backend создаются собственные экземпляры сервисов, пулы и кэши.</text>
+<text x="40" y="1928" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="400" fill="#65758a">Схема реализации • подробности и исходники — в документации рядом со схемой</text>
+</svg>

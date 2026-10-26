@@ -1,51 +1,66 @@
 # Аудированный слой данных
 
+[Схема импорта и выбора среза](../../ARCHITECTURE.md#импорт-и-версии-данных) · [ER-диаграммы](../../DATABASE.md).
+
 Загружаются три исходных CSV и четыре проверенные витрины аудита. Приложение сохраняет
 источники, версии, все платёжные наблюдения, исходные профили и связи с людьми.
 На PostgreSQL большие таблицы загружаются через COPY FROM STDIN, на SQLite — пакетами ORM.
 Снимок активируется только после сверок. При ошибке транзакция откатывается целиком.
 Повторный импорт тех же файлов возвращает существующий снимок без дублирования.
 
+## Исходные файлы
+
+CSV кейса в Git не входят. Из [папки данных участников](https://drive.google.com/drive/folders/1Ep8wWoEHTg5Q8kwrLx2j_xFyxGUEVxFq)
+скопируйте в `data/raw/`:
+
+- `df_Uid_data_hack.csv` — профили компаний;
+- `df_Uid_payment_hack.csv` — платежи;
+- `df_Fid_Uid_link_hack.csv` — связи с физическими лицами.
+
+Команды ниже выполняются из корня проекта. Витрины хранятся в
+`data/processed/audit-v1/`; подготовка и импорт описаны далее.
+
 ## Подготовка и запуск
 
-Для готового аудита в `data/processed/audit-v1/` выполните из корня проекта,
-с настроенной БД и окружением:
+Все команды — из корня проекта. Можно перенести готовую папку `data/processed/audit-v1/`
+либо пересчитать её из трёх CSV. Для пересчёта нужны Python 3.12+ и `venv`:
 
 ```bash
-.venv/bin/python backend/manage.py migrate
-.venv/bin/python backend/manage.py import_audited_dataset --raw-dir data/raw --features-dir data/processed/audit-v1
+python3 -m venv .venv
+.venv/bin/python -m pip install -r scripts/audit/requirements.txt
+.venv/bin/python scripts/run_audit.py --raw-dir data/raw --output-dir data/processed/audit-v1
 ```
 
 Каталог витрин должен содержать `company_features.csv`, `group_features.csv`,
 `company_sector_exposure_in.csv`, `company_sector_exposure_out.csv`, `audit_summary.json`
 и `manifest.json`. Хеши исходных CSV проверяются по `audit_summary.json`, витрин —
-по manifest. Исходники повторно проверяются перед активацией снимка.
+по manifest. Исходники повторно проверяются перед активацией среза.
 
-Для воспроизводимого пересчёта в отдельный каталог:
+Порядок расчёта: `audit_data.py` → `audit_extra.py` → `build_features_preview.py`.
+Скрипты находятся в [scripts/audit/](../../../scripts/audit/). pandas/numpy для аудита
+устанавливаются отдельно; исходные CSV не изменяются.
 
-```bash
-.venv/bin/python -m pip install -r scripts/audit/requirements.txt
-.venv/bin/python scripts/run_audit.py --raw-dir data/raw --output-dir data/processed/audit-v1
-```
-
-Порядок скриптов: `audit_data.py` → `audit_extra.py` → `build_features_preview.py`.
-Скрипты и общие параметры `audit_config.py` находятся в `scripts/audit/`. Расчёты pandas/numpy остаются
-исследовательской зависимостью и не входят в runtime-образ. Исходные CSV не изменяются.
-Результаты включают новый manifest; оригинальный комплект аудита можно оставить отдельно.
-
-Docker после подготовки витрин:
+При [запуске Compose](../../../README.md#локальный-запуск) worker автоматически импортирует
+готовые витрины. Чтобы импортировать их вручную в уже работающем Docker-окружении:
 
 ```bash
-docker compose build backend
-docker compose run --rm migrate
-docker compose run --rm -v "$PWD/data:/data:ro" backend python manage.py import_audited_dataset --raw-dir /data/raw --features-dir /data/processed/audit-v1
+docker compose stop worker
+docker compose run --rm -v "$PWD/data:/data:ro" backend python manage.py import_audited_dataset \
+  --raw-dir /data/raw --features-dir /data/processed/audit-v1
+docker compose start worker
 ```
 
-Импорт можно выполнить отдельной командой. При старте worker сам загружает готовые
-витрины из `DATA_DIR/processed/audit-v1/`, если там есть manifest. Повторный запуск
-использует существующий снимок. При отсутствии витрин worker сохраняет активный срез
-или запускает простой импорт с предупреждением о недоступных групповых статусах. Старый `import_companies` предназначен
-для простого запуска без аудированного среза; после активации снимка он не заменяет данные.
+Для [локального Python](../../README.md#python-без-docker), после установки runtime-зависимостей,
+загрузки `.env` и выбора БД:
+
+```bash
+python backend/manage.py migrate
+python backend/manage.py import_audited_dataset --raw-dir data/raw --features-dir data/processed/audit-v1
+```
+
+Повторный импорт использует существующий срез. Если витрин нет, worker сохраняет
+активный срез или запускает простой импорт компаний. `import_companies` не заменяет
+данные после активации аудированного среза.
 
 ## Правила данных
 
@@ -84,8 +99,7 @@ NULL и false различаются. В `company_evidence` нет неизве�
 Агент связывает вывод с ключами доказательств, а отчёт сохраняет значения и provenance.
 
 Сервисные функции: `get_company_context`, `get_group_stats`, `get_payment_exposure`.
-Проверка ссылок и доказательств — `agent/evidence.py`. Логика обучаемого ранжирования
-и банковских материалов находится вне этого изменения.
+Проверка ссылок и доказательств — `agent/evidence.py`. Банковские материалы обрабатывает [bank_search](../../agent/bank_search/README.md).
 
 ## Проверки и ограничения
 
@@ -128,45 +142,22 @@ docker compose exec -T backend python manage.py verify_audited_dataset
 Историческое поле `is_large` сохраняет булевый смысл «известно превышение порога»;
 для трёхзначной классификации используйте `is_large_company` и `is_large_group`.
 
-## Проверки на выгрузке кейса
+## Проверка через API
 
-Команда импорта (её же вызывает worker) после загрузки выполняет `ANALYZE`: без статистики
-планировщика поиск крупнейших контрагентов перебирал бы все 1,4 млн платежей, и профиль
-компании строился бы секунды вместо миллисекунд.
-
-Примеры для CSV из текущего аудита. В `--user admin` укажите своё имя пользователя;
-`curl` запросит пароль, `jq` сократит вывод. ID и количества относятся к текущей выгрузке;
-контракт трёх статусов проверяется и в `tests/test_import.py` на синтетическом наборе.
+Выполните [пример входа](../accounts/README.md#пример-входа-через-curl), затем в том же
+терминале запросите список и контекст. Нужны импортированные данные, curl и jq.
+API компаний доступен аутентифицированным пользователям; привязка к своей компании
+применяется к созданию сводок, а не к этому справочному API.
 
 ```bash
-# Участник подтверждённой крупной группы: true / confirmed_large.
-curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_67/ | jq '{id, is_large_group, group_status}'
-
-# Группа ниже порога по предоставленным участникам: false / below_threshold_on_provided_members.
-curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_76/ | jq '{id, is_large_group, group_status}'
-
-# Данных действительно недостаточно: null / unknown_missing_data.
-curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_195/ | jq '{id, is_large_group, group_status}'
-
-# Только участники подтверждённых крупных групп — count должен быть 34689.
-curl --fail --silent --show-error --user admin 'http://localhost:8080/api/v1/companies/?large_only=true&limit=3' | jq '{count, examples: [.results[] | {id, is_large_group, group_status}]}'
-
-# Платёжный контекст: объёмы, контрагенты и причины пустых значений.
-curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_76/context/ | jq '{id, payment_activity_status, payment_stats, counterparties, unavailable_fields}'
-curl --fail --silent --show-error --user admin http://localhost:8080/api/v1/companies/U_67/context/ | jq '{id, payment_activity_status, payment_stats, unavailable_fields}'
+curl --fail --silent --show-error -b "$API_COOKIES" \
+  "$API_BASE/api/v1/companies/?large_only=true&limit=3" | jq .
+curl --fail --silent --show-error -b "$API_COOKIES" \
+  "$API_BASE/api/v1/companies/U_75778/context/" | jq .
 ```
 
-У `U_76` входящий объём 16 437 000 RUB, исходящий 42 322 000 RUB, 96 и 32 контрагента. API
-показывает до трёх крупнейших контрагентов каждого направления, суммируя строки пары
-и исключая самопереводы; непрофилированные контрагенты остаются с пустым ОКВЭД.
-
-У `U_67` платежей в выборке нет (`payment_activity_status=no_observed_payments`): объёмы равны
-нулю, доли и концентрация — `null`, потому что знаменатель нулевой. Это не значит, что
-у компании нет платежей вне выборки.
-
-`unavailable_fields` объясняет пустые значения:
-- `no_observed_payment_volume` — нет объёма для расчёта доли;
-- `concentration_unusable` — концентрация непригодна из-за качества данных;
-- `source_not_provided` — значения нет в источнике.
-
-Числа из витрин в `payment_stats` и `group_stats` хранятся строками без потери точности.
+`group_status` различает `confirmed_large`, `below_threshold_on_provided_members`
+и `unknown_missing_data`. Число компаний зависит от импортированного набора.
+`unavailable_fields` объясняет пустые значения: отсутствие наблюдаемого объёма,
+непригодная концентрация или отсутствующее исходное значение. Десятичные показатели
+в JSON представлены строками, чтобы сохранить точность.

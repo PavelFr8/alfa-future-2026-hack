@@ -1,0 +1,28 @@
+digraph G {
+graph [rankdir=TB, bgcolor="white", pad="0.5", nodesep="0.55", ranksep="0.85", splines=polyline, fontname="DejaVu Sans", fontsize=25, labelloc=t, label="Backend · импорт и выбор версии данных компании\nОтдельно показаны подготовка данных, атомарная активация среза и чтение профиля во время анализа."];
+node [shape=box, style="rounded,filled", fillcolor="#f3f6fa", color="#aabbd0", penwidth=1.5, margin="0.24,0.18", fontname="DejaVu Sans", fontsize=17];
+edge [fontname="DejaVu Sans", fontsize=13, color="#62758b", arrowsize=0.8];
+start [label="news_worker при старте / CLI импорта\nПроверка data/processed/audit-v1/manifest.json"];
+files [label="CSV + готовые витрины + manifest\nХеши исходников и витрин; audit_summary.json",fillcolor="#eaf4ff"];
+import [label="datasets.importing.import_snapshot()\nПроверка хешей, схемы и данных\nFingerprint = исходники + версия расчёта"];
+snapshot [label="Транзакция импорта\nDatasetState: блокировка переключения\nSnapshot + SourceFile + строки исходников\nRegistryEntry + платежные показатели",fillcolor="#fff4dc"];
+active [label="Активация проверенного среза\nSnapshot.ready → DatasetState.active\nПовтор готового fingerprint использует срез"];
+fallback [label="Если manifest отсутствует\nАктивный срез есть → использовать его\nСреза нет → import_companies из CSV"];
+legacy [label="Company + Counterparty\nТаблицы профилей и крупных контрагентов",fillcolor="#eaf4ff"];
+start -> import [label="manifest есть"];
+files -> import [label=""];
+import -> snapshot [label=""];
+snapshot -> active [label=""];
+start -> fallback [label="manifest нет"];
+fallback -> legacy [label="нет активного среза"];
+request [label="API / агент запрашивает компанию\ncompanies.services.get_profile()\ndatasets.context.get_company_context()"];
+state [label="DatasetState.active\nВыбор активной версии данных"];
+audited [label="Профиль по срезу\nRegistryEntry → RawCompany\nCompanyStats + GroupStats + SectorExposure\nPaymentObservation → snapshot_counterparties"];
+result [label="Контекст компании для анализа\nПрофиль, расчётные показатели, качество данных\nID среза и ссылки на исходники при наличии среза",fillcolor="#eaf8ef"];
+request -> state [label=""];
+state -> audited [label="срез есть"];
+state -> legacy [label="среза нет"];
+active -> state [label="сохранённый указатель",style=dashed];
+audited -> result [label=""];
+legacy -> result [label=""];
+}

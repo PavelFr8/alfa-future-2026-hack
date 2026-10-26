@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="2010" viewBox="0 0 1200 2010" role="img" aria-labelledby="title desc"><title id="title">Backend: сводки, ответы и события</title><desc id="desc">Сборка зависимостей: apps/summaries/container.py. Числа потоков указаны для одного процесса.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#546477"/></marker></defs><rect width="1200" height="2010" fill="#fff"/>
+<text x="40" y="50" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="700" fill="#182638">Backend: сводки, ответы и события</text>
+<text x="40" y="85" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сборка зависимостей: apps/summaries/container.py. Числа потоков указаны для одного процесса.</text>
+<rect x="40" y="120" width="1120" height="115" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="154" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">API views + serializers → get_runner() → RunService</text>
+<text x="60" y="185" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверка прав и параметров; компания и роль из учётной записи</text>
+<text x="60" y="212" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">request_id: идемпотентность → транзакция создания Run → отправка в нужную очередь</text>
+<rect x="40" y="290" width="520" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="324" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">RunQueue · сводки</text>
+<text x="60" y="355" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">SUMMARY_CONCURRENCY: по умолчанию 4</text>
+<text x="60" y="382" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">DatabaseThreadPool + 1 поток уведомлений</text>
+<text x="60" y="409" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Очередь находится в памяти backend</text>
+<rect x="640" y="290" width="520" height="145" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="660" y="324" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">RunQueue · ответы</text>
+<text x="660" y="355" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">4 рабочих потока</text>
+<text x="660" y="382" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">DatabaseThreadPool + 1 поток уведомлений</text>
+<text x="660" y="409" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Ответы не ждут освобождения пула сводок</text>
+<polyline points="300,235 300,290" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,235 900,290" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="490" width="520" height="180" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="524" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">SummaryPipeline</text>
+<text x="60" y="555" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">companies / datasets → профиль</text>
+<text x="60" y="582" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">NewsParser → темы, события, тексты</text>
+<text x="60" y="609" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">8 потоков для чтения выбранных статей</text>
+<text x="60" y="636" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Brief → агент → проверка → Summary.result</text>
+<rect x="640" y="490" width="520" height="180" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="660" y="524" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">AnswerPipeline</text>
+<text x="660" y="555" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Summary.result + вопрос + история</text>
+<text x="660" y="582" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">ExpertAgent.answer()</text>
+<text x="660" y="609" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверка и нумерация ссылок</text>
+<text x="660" y="636" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сохранение Message с ответом и источниками</text>
+<polyline points="300,435 300,490" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,435 900,490" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="725" width="520" height="180" rx="12" fill="#f3effc" stroke="#a895cf" stroke-width="2"/>
+<text x="60" y="759" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">ExpertAgent.write_summary()</text>
+<text x="60" y="790" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">BriefTools: выбранные события и статьи</text>
+<text x="60" y="817" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">analysis_runner() → Orchestrator</text>
+<text x="60" y="844" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверка источников → publish()</text>
+<text x="60" y="871" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">summary_payload() + pick_offers()</text>
+<rect x="640" y="725" width="520" height="180" rx="12" fill="#f3effc" stroke="#a895cf" stroke-width="2"/>
+<text x="660" y="759" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">answer_question()</text>
+<text x="660" y="790" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Сохранённые факты и банковские основания</text>
+<text x="660" y="817" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">followup → проверки → followup_reviewer</text>
+<text x="660" y="844" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">До двух попыток ответа</text>
+<text x="660" y="871" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Текущий обработчик не вызывает новый поиск</text>
+<polyline points="300,670 300,725" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,670 900,725" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="960" width="1120" height="145" rx="12" fill="#f3effc" stroke="#a895cf" stroke-width="2"/>
+<text x="60" y="994" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">analysis_runner() → GatewayLLM → внешний LLM-шлюз</text>
+<text x="60" y="1025" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Основной, review и strategy клиенты: настройки модели, reasoning и лимитов</text>
+<text x="60" y="1052" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Таймауты, общий бюджет токенов, проверка схем; основной клиент использует кэш llm</text>
+<text x="60" y="1079" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Кэш ответов LLM — LocMemCache в памяти процесса; клиенты закрываются после работы.</text>
+<polyline points="300,905 300,960" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="900,905 900,960" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1160" width="520" height="155" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1194" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Банковские основания в анализе</text>
+<text x="60" y="1225" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">bank_search: get_index() и поиск</text>
+<text x="60" y="1252" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">BM25 + E5 + cross-encoder локально</text>
+<text x="60" y="1279" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверка корпуса и моделей; кэш индекса</text>
+<rect x="640" y="1160" width="520" height="155" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="660" y="1194" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Продуктовые предложения</text>
+<text x="660" y="1225" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">pick_offers() в summary_payload()</text>
+<text x="660" y="1252" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверенный анализ и продукты компании</text>
+<text x="660" y="1279" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">До двух предложений с пометкой «Реклама»</text>
+<rect x="40" y="1370" width="1120" height="145" rx="12" fill="#eaf4ff" stroke="#8fb4d6" stroke-width="2"/>
+<text x="60" y="1404" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">RunProgress и PostgreSQL · журнал и результаты</text>
+<text x="60" y="1435" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">RunService / pipelines записывают Run, RunEvent, Summary и Message.</text>
+<text x="60" y="1462" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">События получают seq; клиент читает прогресс, результат или ошибку.</text>
+<text x="60" y="1489" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Отмена проверяется по ходу анализа; потерянные задания закрывает контроль состояния.</text>
+<rect x="40" y="1570" width="520" height="155" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1604" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">RunEventsView → event_stream()</text>
+<text x="60" y="1635" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">SSE читает журнал RunEvent из БД</text>
+<text x="60" y="1662" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Last-Event-ID → только новые события</text>
+<text x="60" y="1689" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">ping, переподключение, завершение потока</text>
+<rect x="640" y="1570" width="520" height="155" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="660" y="1604" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">BankMaterialView · отдельный API</text>
+<text x="660" y="1635" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Доступ клиента, source_id и хеш файла</text>
+<text x="660" y="1662" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Возвращает оригинальный PDF</text>
+<text x="660" y="1689" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Не загружает модели поиска</text>
+<polyline points="300,1515 300,1570" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1780" width="1120" height="150" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1814" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Что важно при эксплуатации</text>
+<text x="60" y="1845" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Пулы и очередь запускаются в каждом процессе backend; увеличение WEB_CONCURRENCY их умножает.</text>
+<text x="60" y="1872" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Перезапуск процесса теряет очередь исполнения, но сохранённые результаты и события остаются в БД.</text>
+<text x="60" y="1899" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">AnswerPipeline передаёт ParserLookup через интерфейс агента; текущий ExpertAgent его не использует.</text>
+<text x="40" y="1988" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="400" fill="#65758a">Схема реализации • подробности и исходники — в документации рядом со схемой</text>
+</svg>

@@ -45,4 +45,14 @@ tests/                тесты чистых модулей: node --test tests/
   скринридеру, анимации отключаются при `prefers-reduced-motion`.
 - На телефоне сводка и вопросы — две вкладки, карточка источника — лист снизу экрана.
 
-Контракт событий и формат сводки — в `backend/apps/summaries/README.md`.
+## Запуск и проверки
+
+Запуск — через [Django или Compose](../README.md#локальный-запуск); отдельный HTTP-сервер
+для этой папки не подключает авторизацию и API. Тесты из корня репозитория, Node.js 22+:
+
+```bash
+node --test frontend/tests/*.test.mjs
+```
+
+[Контракт событий и формат сводки](../backend/apps/summaries/README.md),
+[жизненный цикл запроса](../backend/apps/summaries/README.md#схема-работы).

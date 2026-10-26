@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1450" viewBox="0 0 1200 1450" role="img" aria-labelledby="title desc"><title id="title">Как агент формирует выводы</title><desc id="desc">Основной путь LLM_PIPELINE=expert: от выбранных событий до проверенного отчёта.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#546477"/></marker></defs><rect width="1200" height="1450" fill="#fff"/>
+<text x="40" y="50" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="700" fill="#182638">Как агент формирует выводы</text>
+<text x="40" y="85" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Основной путь LLM_PIPELINE=expert: от выбранных событий до проверенного отчёта.</text>
+<rect x="40" y="120" width="760" height="115" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="154" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">1. Подготовка сводки</text>
+<text x="60" y="185" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Профиль компании + роль + период → темы → события</text>
+<text x="60" y="212" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Чтение статей → Brief; при недоступности статьи остаётся лид</text>
+<rect x="40" y="280" width="760" height="115" rx="12" fill="#f3effc" stroke="#a895cf" stroke-width="2"/>
+<text x="60" y="314" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">2. Сбор доказательств</text>
+<text x="60" y="345" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Фиксированный план → источники → researcher: факты</text>
+<text x="60" y="372" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Для событий подбирается контекст из банковской аналитики</text>
+<polyline points="420,235 420,280" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="440" width="760" height="115" rx="12" fill="#f3effc" stroke="#a895cf" stroke-width="2"/>
+<text x="60" y="474" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">3. news_expert · отдельный вызов на событие</text>
+<text x="60" y="505" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Один снимок компании; факты и источники своего события</text>
+<text x="60" y="532" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Последовательная обработка событий → карточки выводов</text>
+<polyline points="420,395 420,440" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="600" width="760" height="115" rx="12" fill="#f3effc" stroke="#a895cf" stroke-width="2"/>
+<text x="60" y="634" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">4. Предметное ревью + проверки кодом</text>
+<text x="60" y="665" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Основания, логика вывода, область применимости, дубли</text>
+<text x="60" y="692" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверки цитат, ссылок и чисел; фиксация одобренных карточек</text>
+<polyline points="420,555 420,600" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="850" y="440" width="310" height="145" rx="12" fill="#fff6e7" stroke="#d6b274" stroke-width="2"/>
+<text x="870" y="474" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Первый отказ</text>
+<text x="870" y="505" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Одна доработка только</text>
+<text x="870" y="532" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">отклонённых карточек</text>
+<text x="870" y="559" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Одобренные сохраняются</text>
+<polyline points="800,655 825,655 825,515 850,515" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<polyline points="1005,440 1005,415 680,415 680,440" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="850" y="620" width="310" height="115" rx="12" fill="#fff6e7" stroke="#d6b274" stroke-width="2"/>
+<text x="870" y="654" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Повторный отказ</text>
+<text x="870" y="685" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Событие исключается</text>
+<text x="870" y="712" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Причина → excluded_events</text>
+<polyline points="800,680 850,680" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="770" width="760" height="115" rx="12" fill="#f3effc" stroke="#a895cf" stroke-width="2"/>
+<text x="60" y="804" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">5. Стратег + независимое ревью стратегии</text>
+<text x="60" y="835" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Только одобренные экспертные карточки; не более трёх идей</text>
+<text x="60" y="862" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Не более двух попыток; одобренные идеи сохраняются</text>
+<polyline points="420,715 420,770" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="440" y="748" font-family="DejaVu Sans,Arial,sans-serif" font-size="17" font-weight="400" fill="#405269">Одобренные выводы</text>
+<rect x="40" y="940" width="760" height="115" rx="12" fill="#edf8f2" stroke="#8cbea4" stroke-width="2"/>
+<text x="60" y="974" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">6. Сборка и проверка результата</text>
+<text x="60" y="1005" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Код формирует отчёт; финального LLM-редактора нет</text>
+<text x="60" y="1032" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Проверка поддержки выводов источниками → публикация</text>
+<polyline points="420,885 420,940" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1100" width="760" height="115" rx="12" fill="#edf8f2" stroke="#8cbea4" stroke-width="2"/>
+<text x="60" y="1134" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">7. Сводка для клиента</text>
+<text x="60" y="1165" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Результат сохраняется в БД; клиент получает событие result</text>
+<text x="60" y="1192" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">До двух подходящих продуктовых предложений с пометкой «Реклама»</text>
+<polyline points="420,1055 420,1100" fill="none" stroke="#546477" stroke-width="2.5" marker-end="url(#arrow)"/>
+<rect x="40" y="1260" width="1120" height="120" rx="12" fill="#f3f6fa" stroke="#bdc9d8" stroke-width="2"/>
+<text x="60" y="1294" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#182638">Границы основного пути</text>
+<text x="60" y="1325" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Без новостных фактов граф может перейти к анализу структурных данных или завершиться.</text>
+<text x="60" y="1352" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#182638">Без одобренных экспертных карточек стратегия не строится. Ограничения входят в отчёт.</text>
+<text x="40" y="1428" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="400" fill="#65758a">Схема реализации • подробности и исходники — в документации рядом со схемой</text>
+</svg>

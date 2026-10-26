@@ -1,13 +1,13 @@
 # Локальные данные
 
-- `raw/` — три исходных CSV кейса.
-- `processed/audit-v1/` — витрины и диагностические результаты аудита, manifest и сводки.
+| Каталог | Назначение |
+|---|---|
+| `raw/` | Три CSV кейса |
+| `raw/analyzy-alfa/` | PDF аналитики и одноимённые постраничные TXT |
+| `processed/audit-v1/` | Расчётные витрины, проверки и manifest |
+| `processed/bank-search/` | Индекс, модели и токенизаторы банковского поиска |
 
-Содержимое исключено из Git и Docker build context. Скрипты находятся в `scripts/audit/`,
-отчёт и notebook — в `docs/audit/`, исходный архив — в `artifacts/audit/source/`.
-
-Пересчёт из корня проекта:
-
-```bash
-.venv/bin/python scripts/run_audit.py
-```
+Данные исключены из Git и Docker build context; Compose подключает их через volumes.
+[Подготовка CSV и витрин](../backend/apps/datasets/README.md#подготовка-и-запуск),
+[подготовка PDF и индекса](../backend/agent/bank_search/README.md#подготовка).
+Скрипты расчёта находятся в [scripts/audit/](../scripts/audit/).

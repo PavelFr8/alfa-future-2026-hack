@@ -12,8 +12,12 @@ from agent.quality import QUANTITY, quantity_text, unsupported_quantities
 from agent.schemas.outputs import Evidence, StrictSerializer, identifiers
 
 from ..application.progress import StepStatus
+from .summary_answers import answer_from_summary
 
 logger = logging.getLogger(__name__)
+# Модель обычно исправляет замечание со второй попытки; третья — запас, чтобы подсказанный
+# вопрос не падал из-за одной лишней цифры.
+ATTEMPTS = 3
 
 
 class FollowupAnswer(StrictSerializer):
@@ -36,6 +40,10 @@ class FollowupReview(StrictSerializer):
 def answer_question(runner, question, progress):
     from agent.llm import AgentError
 
+    ready = answer_from_summary(question.text, question.summary)
+    if ready:
+        progress.step("answer", StepStatus.DONE, "Ответ собран из проверенных выводов сводки")
+        return {"text": ready}
     report = question.summary.get("expert_analysis", {})
     company = report.get("company", {})
     if not company.get("company_evidence"):
@@ -66,7 +74,7 @@ def answer_question(runner, question, progress):
     for client in (runner.llm, runner.review_llm):
         client.before_request = heartbeat
     banks = {source["source_id"]: source for source in payload["bank_sources"]}
-    for _ in range(2):
+    for _ in range(ATTEMPTS):
         current_stage = ("answer", "Разбираю ваш вопрос и сценарий для компании")
         progress.step("answer", StepStatus.RUNNING, "Разбираю ваш вопрос и сценарий для компании")
         draft = runner._step("followup", FollowupAnswer, payload, trace)
@@ -86,6 +94,9 @@ def answer_question(runner, question, progress):
         review_payload.update(
             facts=[fact for fact in payload["facts"] if fact["id"] in draft["fact_ids"]],
             bank_sources=[banks[e["source_id"]] for e in draft["bank_evidence"]],
+            # Ответ может назвать материалы банка, на которые опирается сводка. Без их списка
+            # ревьюер видел только процитированные и считал остальные выдуманными.
+            bank_materials=bank_materials(payload["bank_sources"]),
             draft=draft,
         )
         review = runner._step("followup_reviewer", FollowupReview, review_payload, trace)
@@ -197,6 +208,19 @@ def draft_issues(draft, payload, company, question):
     if len(prose.split()) > 220 or len(prose) > 1800:
         issues.append("Сократи ответ: только прямой ответ, основные последствия и действия.")
     return issues
+
+
+def bank_materials(sources):
+    """Материалы банка из сводки — названия, даты и страницы, без текста."""
+    materials = {}
+    for source in sources:
+        label = source.get("date_label") or source.get("published_at", "")[:10]
+        material = materials.setdefault(
+            (source.get("title", ""), label),
+            {"title": source.get("title", ""), "date": label, "pages": []},
+        )
+        material["pages"].append(source.get("page"))
+    return list(materials.values())
 
 
 def render_answer(draft, facts, banks):

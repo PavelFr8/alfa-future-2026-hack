@@ -44,6 +44,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  white-space: nowrap;
   color: var(--text);
   font-size: 17px;
   font-weight: 700;

@@ -65,7 +65,7 @@ def test_future_availability_cannot_be_hidden_by_earlier_publication_date():
 
 def test_contradictory_positive_review_does_not_publish_answer():
     review = {"approved": True, "issues": ["Не подтверждено условие кредитного договора."]}
-    runner = Orchestrator(FakeLLM([DRAFT, review, DRAFT, review]), Tools())
+    runner = Orchestrator(FakeLLM([DRAFT, review] * 3), Tools())
     with pytest.raises(AgentError):
         answer_question(runner, question(), Progress())
 
@@ -99,7 +99,7 @@ def test_percent_from_question_cannot_authorize_invented_money_amount():
     llm = ApprovingReviewer([])
     with pytest.raises(AgentError):
         answer_question(Orchestrator(llm, Tools()), question(), Progress())
-    assert len(llm.calls) == 2
+    assert len(llm.calls) == 3
     assert all("draft" not in payload for _, payload in llm.calls)
 
 
@@ -208,6 +208,42 @@ def test_followup_reviewer_cannot_use_uncited_materials_or_old_conclusions():
     assert review_payload["facts"] == []
     assert review_payload["bank_sources"] == []
     assert "approved_conclusions" not in review_payload
+
+
+def test_followup_reviewer_sees_which_bank_materials_the_summary_used():
+    q = question()
+    q.summary["expert_analysis"]["bank_sources"] = [
+        {
+            "source_id": "B1",
+            "title": "Ключевая ставка",
+            "published_at": "2026-09-12",
+            "page": 3,
+            "text": "Текст страницы.",
+        },
+        {
+            "source_id": "B2",
+            "title": "Ключевая ставка",
+            "published_at": "2026-09-12",
+            "page": 5,
+            "text": "Другая страница.",
+        },
+        {
+            "source_id": "B3",
+            "title": "Рынок золота",
+            "date_label": "август 2026",
+            "page": 2,
+            "text": "Обзор.",
+        },
+    ]
+    llm = FakeLLM([DRAFT, {"approved": True, "issues": []}])
+    answer_question(Orchestrator(llm, Tools()), q, Progress())
+    review_payload = llm.calls[1][1]
+    # Названия, чтобы ответ мог их перечислить, но без текста: позицию банка подтверждает цитата.
+    assert review_payload["bank_materials"] == [
+        {"title": "Ключевая ставка", "date": "2026-09-12", "pages": [3, 5]},
+        {"title": "Рынок золота", "date": "август 2026", "pages": [2]},
+    ]
+    assert review_payload["bank_sources"] == []
 
 
 @pytest.mark.parametrize(

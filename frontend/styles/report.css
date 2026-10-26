@@ -687,9 +687,12 @@ a.source__title:hover {
     display: none;
   }
 
+  /* Вся вкладка помещается в экран: отступ страницы 20 + вкладки 46 + зазор 16 + низ 56.
+     Иначе страница прокручивается и прилипшие вкладки наезжают на заголовок вопросов. */
   .summary-layout__chat {
     position: static;
-    height: calc(100dvh - var(--topbar-height) - 100px);
+    height: calc(100dvh - var(--topbar-height) - 140px);
+    min-height: 420px;
   }
 
   .findings,

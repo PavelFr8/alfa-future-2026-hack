@@ -1,52 +1,30 @@
-# Новостная аналитика для принятия бизнес-решений
+# Анализ бизнеса
 
-> **Финальная версия для тестирования:** тестировать нужно именно коммит `2a1861c` (`upd: Обновил документацию`) в ветке `main`.
+**Альфа-Будущее 2026 · новостная аналитика для интернет-банка**
 
-> **Важно для жюри:** команда разместила решение на [собственном стенде](https://alfa-hack.suchacoolguys.ru/). Перед проверкой просим активировать выданный команде API-ключ для LLM, чтобы работала генерация сводок и ответов. По любым вопросам или проблемам пишите в Telegram: [@PvlKud](https://t.me/PvlKud).
+Модуль собирает сводку для конкретной компании и роли клиента. Пользователь видит важные события, риски и возможные действия, может открыть источники и задать вопрос по сводке.
 
-Модуль «Новостная аналитика для принятия бизнес-решений» для интернет-банка, разработанный на хакатоне **Альфа-Будущее 2026**.
-Формирует сводку по компании и роли клиента: события, риски, возможности и действия
-со ссылками на новости и аналитику Альфа-Банка. Показывает ход анализа, отвечает
-на вопросы по сводке и собирает оценки клиентов и экспертов.
+![Клиентская сводка для финансового директора сети магазинов одежды](assets/summary.png)
 
-Стек: Python, Django REST Framework, LangGraph, PostgreSQL, Nginx и Docker Compose.
-Клиентский модуль — JavaScript без сборки; лендинг — React.
+Финансовый директор сети магазинов одежды открыл сводку за 25 октября 2026 года. В отчёте собраны новости о ставках, валютных курсах и спросе в рознице. На экране — сохранённый результат работы агента в клиентском модуле.
 
-## Как работает система
+![Основной отчёт о влиянии событий на компанию](assets/analysis.png)
 
-![Архитектура приложения](assets/diagrams/architecture.svg)
+В разделе «Источники» доступны 10 публикаций с названиями изданий, датами и ссылками на статьи.
 
-[Открыть схему крупнее](assets/diagrams/architecture.svg). Подробные схемы — в документации
-[агента](backend/agent/README.md#схема-работы), [поиска по PDF](backend/agent/bank_search/README.md#схема-работы)
-и [жизненного цикла сводки](backend/apps/summaries/README.md#схема-работы).
+![Публикации, на которых основана сводка](assets/sources.png)
 
-[Карта внутренних сервисов backend](backend/ARCHITECTURE.md) · [ER-диаграммы базы данных](backend/DATABASE.md).
+## От новости до сводки
 
-## Команда
+Агент учитывает контекст компании, ищет материалы банковской аналитики и формирует отчёт. Клиент продолжает обсуждение в рамках сводки. Эксперт может оценить результат в кабинете проверки.
 
-- Кудинов Павел Дмитриевич — [PavelFr8](https://github.com/PavelFr8)
-- Марков Евгений — [Divan1961](https://github.com/Divan1961)
-- Леваненко-Каширский Матвей — [n0n3o](https://github.com/n0n3o)
-- Терещенко Савелий — [tyret01](https://github.com/tyret01)
+[Архитектура приложения](https://github.com/PavelFr8/alfa-future-2026-hack/blob/main/assets/diagrams/architecture.svg) · [Устройство агента](https://github.com/PavelFr8/alfa-future-2026-hack/blob/main/backend/agent/README.md) · [Поиск по аналитике](https://github.com/PavelFr8/alfa-future-2026-hack/blob/main/backend/agent/bank_search/README.md)
 
-## Демонстрация
+## Команда и вклад
 
-Начните с [маршрута проверки для жюри](https://bank-alfa-hack.suchacoolguys.ru/admin/case/).
-[Компании, роли и сценарий показа](deploy/DEMO.md).
+Проект команды «Весьма крутые парни» — Павел Кудинов, Евгений Марков, Матвей Леваненко-Каширский и Савелий Терещенко.
 
-| Раздел | Адрес |
-|---|---|
-| Лендинг | https://alfa-hack.suchacoolguys.ru/ |
-| Swagger | https://bank-alfa-hack.suchacoolguys.ru/api/docs/ |
-| Вход клиентом без пароля | https://alfa-hack.suchacoolguys.ru/sso/demo-bank/ |
-| Кабинет сотрудника и проверка по кейсу | https://bank-alfa-hack.suchacoolguys.ru/admin/case/ |
-
-Тестовые доступы на стенде:
-
-| Куда входить | Логин | Пароль |
-|---|---|---|
-| Кабинет сотрудника, Swagger и скачивание OpenAPI-схемы | `jury` | `jury-dyw7-etr5-kepj` |
-| [Клиентский модуль](https://alfa-hack.suchacoolguys.ru/app/) | `fashion`, `pharma`, `gold`, `bakery`, `machinery` или `it` | `alfa-demo-2026` |
+**Павел Кудинов · ML/DS и backend.** Добавил оркестрацию агентов на LangGraph и сборку отчётов с подтверждающими материалами. Реализовал полнотекстовый поиск по банковской аналитике, включая индексацию, ранжирование и проверочные примеры. [Агенты и отчёты](https://github.com/PavelFr8/alfa-future-2026-hack/commit/15c34ac) · [Поиск и оценка](https://github.com/PavelFr8/alfa-future-2026-hack/commit/f6a6a64)
 
 ## Локальный запуск
 
@@ -74,10 +52,10 @@ cd alfa-future-2026-hack
    - `PUBLIC_URL=http://localhost:8080` — адрес модуля для ссылок из кабинета.
 
 3. Положите CSV кейса в `data/raw/`, PDF аналитики — в `data/raw/analyzy-alfa/`.
-   Файлы в Git не входят. [Подготовка данных](backend/apps/datasets/README.md#исходные-файлы),
-   [распознавание и индексирование PDF](backend/agent/bank_search/README.md).
+   Файлы в Git не входят. [Подготовка данных](https://github.com/PavelFr8/alfa-future-2026-hack/blob/main/backend/apps/datasets/README.md#исходные-файлы),
+   [распознавание и индексирование PDF](https://github.com/PavelFr8/alfa-future-2026-hack/blob/main/backend/agent/bank_search/README.md).
    Для полного контекста платежей и групп подготовьте или перенесите
-   `data/processed/audit-v1/` по [инструкции](backend/apps/datasets/README.md#подготовка-и-запуск).
+   `data/processed/audit-v1/` по [инструкции](https://github.com/PavelFr8/alfa-future-2026-hack/blob/main/backend/apps/datasets/README.md#подготовка-и-запуск).
    Без витрин доступен упрощённый импорт компаний, но не полный аналитический контекст.
 
 4. Запустите приложение и один раз подготовьте поиск по аналитике банка:
@@ -90,52 +68,3 @@ cd alfa-future-2026-hack
    Проверьте импорт: `docker compose logs worker`. Готовность `/health/` не означает,
    что данные уже загружены. Worker импортирует данные компаний. Команда `bank-search` распознаёт недостающие
    TXT через LLM-шлюз, скачивает модели поиска и строит индекс. Готовые TXT используются повторно.
-
-| Раздел | Локальный адрес |
-|---|---|
-| Клиентский модуль | http://localhost:8080/app/ |
-| Вход через демо-банк | http://localhost:8080/sso/demo-bank/ |
-| Кабинет сотрудника | http://127.0.0.1:8080/admin/ |
-| Проверка доступности | http://localhost:8080/health/ |
-
-Кабинет и модуль открываются на разных хостах, чтобы их сессии не заменяли друг друга.
-Демо-логины: `fashion`, `pharma`, `gold`, `bakery`, `machinery`, `it`.
-Пароль — значение `DEMO_CLIENT_PASSWORD` из вашего `.env`.
-
-```bash
-docker compose logs --tail=100 backend worker
-docker compose stop  # выполнить, когда хотите остановить приложение
-```
-
-## Swagger и API
-
-| | Swagger UI | OpenAPI-схема |
-|---|---|---|
-| Стенд | [Открыть Swagger](https://bank-alfa-hack.suchacoolguys.ru/api/docs/) | [Скачать схему](https://bank-alfa-hack.suchacoolguys.ru/api/schema/) |
-| Локально | http://127.0.0.1:8080/api/docs/ | http://127.0.0.1:8080/api/schema/ |
-
-**На стенде для Swagger и скачивания схемы: логин `jury`, пароль `jury-dyw7-etr5-kepj`.**
-Введите их в диалоге браузера или предварительно войдите в кабинет сотрудника
-на том же хосте. У схемы нет отдельного пароля.
-
-Локально используйте `jury` и пароль из `JURY_PASSWORD` вашего `.env`.
-Доступ требует `is_staff`; клиентские учётки для Swagger не подходят.
-
-## Документация
-
-| Тема | Файл |
-|---|---|
-| Backend: модули, сервисы, очереди и импорт | [backend/ARCHITECTURE.md](backend/ARCHITECTURE.md) |
-| База данных: ER-диаграммы и связи | [backend/DATABASE.md](backend/DATABASE.md) |
-| Разработка, тесты и настройки | [backend/README.md](backend/README.md) |
-| Сервер, HTTPS, обновление и резервные копии | [deploy/README.md](deploy/README.md) |
-| Учётные записи, SSO и права API | [accounts/README.md](backend/apps/accounts/README.md) |
-| Профили компаний и загрузка данных | [datasets/README.md](backend/apps/datasets/README.md) |
-| Поиск новостей, кэш и worker | [news/README.md](backend/apps/news/README.md) |
-| Граф агентов, проверки и лимиты | [agent/README.md](backend/agent/README.md) |
-| OCR, модели и индекс банковской аналитики | [bank_search/README.md](backend/agent/bank_search/README.md) |
-| Сводки, SSE, вопросы и реклама | [summaries/README.md](backend/apps/summaries/README.md) |
-| Метрики и экспертные оценки | [quality/README.md](backend/apps/quality/README.md) |
-| Клиентский интерфейс и лендинг | [frontend/README.md](frontend/README.md), [landing/README.md](landing/README.md) |
-
-Сторонние компоненты и лицензии: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

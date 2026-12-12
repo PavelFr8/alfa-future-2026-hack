@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from django.utils import timezone
@@ -15,7 +15,9 @@ def values(report) -> dict:
     return {metric.key: metric.value for group in report.groups for metric in group.metrics}
 
 
-def test_metrics_are_counted_from_saved_reports_runs_and_ratings(django_user_model):
+def test_metrics_are_counted_from_saved_reports_runs_and_ratings(django_user_model, monkeypatch):
+    now = datetime(2026, 12, 11, 12, tzinfo=UTC)
+    monkeypatch.setattr(timezone, "now", lambda: now)
     client = django_user_model.objects.create_user(username="client")
     expert = django_user_model.objects.create_user(username="expert", is_staff=True)
     # Две компании: у первой одно событие о ставке, у второй то же событие и своё отраслевое.
@@ -47,7 +49,7 @@ def test_metrics_are_counted_from_saved_reports_runs_and_ratings(django_user_mod
         summary=own, reviewer=expert, facts_correct=False, relevant=True, actionable=True, score=3
     )
 
-    report = collect_quality(timezone.now() + timedelta(minutes=10), days=7)
+    report = collect_quality(now + timedelta(minutes=10), days=7)
 
     metrics = values(report)
     # Во второй сводке сорвался этап стратега, и одна статья не дала фактов.
@@ -69,7 +71,7 @@ def test_metrics_are_counted_from_saved_reports_runs_and_ratings(django_user_mod
     assert metrics["expert_score"] == 3
     assert report.reasons == (("Старые новости", 2), ("Неверные факты или цифры", 1))
     assert {"completed_share", "facts_correct_share"} <= {m.key for m in report.alerts}
-    assert report.days[-1] == Day(timezone.now().date(), completed=1, partial=1, failed=1)
+    assert report.days[-1] == Day(now.date(), completed=1, partial=1, failed=1)
 
 
 def test_period_without_summaries_has_no_data_and_no_alerts():
